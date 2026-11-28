@@ -68,6 +68,9 @@ export async function resetData(clearTickets = true) {
     localStorage.removeItem(TICKETS_STORAGE_KEY);
     localStorage.removeItem(DISPUTE_COUNTER_KEY);
     localStorage.removeItem(QUERY_COUNTER_KEY);
+    localStorage.removeItem(QUERY_LOGS_KEY);
+    localStorage.removeItem(LEARNED_EXAMPLES_KEY);
+    reloadIntentMatcher();
   }
 
   notifyStoreChanged();

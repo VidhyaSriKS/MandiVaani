@@ -19,7 +19,6 @@ At a mandi, farmers walk to a clerk's window again and again to ask whether thei
 **Clerk dashboard (`/clerk`)**
 - Add and edit lots (commodity, bags, weighment status, payment status, expected date, note).
 - See farmer tickets, filter by All / Open / Resolved, reply, mark Resolved or Reopen.
-- See low-confidence or failed sentences (Queries tab) and attach the right intent for the offline matcher.
 - Demo PIN: `1234` (5 wrong attempts trigger a 30-second lockout; see Known limits).
 
 ## Run it
@@ -107,7 +106,7 @@ Measured intent accuracy on 64 labelled queries (`22 en`, `21 ta`, `21 hi` in [t
 
 ## Next steps
 
-Shared database and backend, real clerk login, farmer verification, integration with weighment and payment systems, more languages, and a pilot at one mandi with measured results.
+Shared database and backend, real clerk login, farmer verification, integration with weighment and payment systems, review of failed questions to improve understanding, more languages, and a pilot at one mandi with measured results.
 
 ## Licence and credits
 

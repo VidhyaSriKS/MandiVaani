@@ -27,8 +27,8 @@ function StatusGlyph({ color }) {
 }
 
 /**
- * Status card showing lot lookup results.
- * Grid labels are now translated via i18n.
+ * Status card showing lot lookup results, 2-step Weighed -> Paid progress,
+ * and separate Clerk note line.
  */
 export default function StatusCard({ statusInfo, onSpeakClerkNote }) {
   const { t } = useI18n();
@@ -44,7 +44,9 @@ export default function StatusCard({ statusInfo, onSpeakClerkNote }) {
     bags,
     statusText,
     ticketNote,
-    clerkNote
+    clerkNote,
+    weighmentDone,
+    paymentPaid
   } = statusInfo;
 
   return (
@@ -63,6 +65,19 @@ export default function StatusCard({ statusInfo, onSpeakClerkNote }) {
       </div>
 
       <p className="big-text">{summary}</p>
+
+      {(weighmentDone !== undefined || paymentPaid !== undefined) && (
+        <div className="lot-progress" aria-hidden="true">
+          <span className={`lot-progress-step ${weighmentDone ? "done" : ""}`}>
+            {weighmentDone ? "✓" : "○"} {t("statusWeighmentDone")}
+          </span>
+          <span className={`lot-progress-line ${weighmentDone ? "done" : ""}`} />
+          <span className={`lot-progress-step ${paymentPaid ? "done" : ""}`}>
+            {paymentPaid ? "✓" : "○"} {t("statusPaymentPaid")}
+          </span>
+        </div>
+      )}
+
       {clerkNote && (
         <div className="clerk-note-row" data-testid="clerk-note-line">
           <span>

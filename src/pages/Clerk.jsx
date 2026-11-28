@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import LotForm from "../components/LotForm.jsx";
 import TicketTable from "../components/TicketTable.jsx";
 import { INTENTS } from "../config/examples.js";
+import { isDebugUiEnabled } from "../config/featureFlags.js";
 import { bootstrapSampleLots } from "../lib/bootstrap.js";
 import {
   STORE_EVENT,
@@ -216,17 +217,35 @@ export default function Clerk() {
             {/* KPI Summary Row */}
             <section className="kpi-grid" aria-label="Mandi summary">
               <div className="kpi-card">
-                <div className="kpi-label">Total Lots</div>
+                <div className="kpi-head">
+                  <div className="kpi-label">Total Lots</div>
+                  <svg className="kpi-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                    <rect x="3" y="4" width="18" height="16" rx="2" />
+                    <line x1="3" y1="10" x2="21" y2="10" />
+                  </svg>
+                </div>
                 <div className="kpi-value">{lots.length}</div>
               </div>
               <div className="kpi-card">
-                <div className="kpi-label">Weighment Pending</div>
+                <div className="kpi-head">
+                  <div className="kpi-label">Weighment Pending</div>
+                  <svg className="kpi-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                    <circle cx="12" cy="12" r="9" />
+                    <polyline points="12 7 12 12 15 14" />
+                  </svg>
+                </div>
                 <div className="kpi-value kpi-amber">
                   {lots.filter((l) => l.weighmentStatus !== "Done").length}
                 </div>
               </div>
               <div className="kpi-card">
-                <div className="kpi-label">Payment Pending</div>
+                <div className="kpi-head">
+                  <div className="kpi-label">Payment Pending</div>
+                  <svg className="kpi-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                    <rect x="2" y="6" width="20" height="12" rx="2" />
+                    <circle cx="12" cy="12" r="2.5" />
+                  </svg>
+                </div>
                 <div className="kpi-value kpi-amber">
                   {lots.filter((l) => l.paymentStatus !== "Paid").length}
                 </div>
@@ -239,7 +258,14 @@ export default function Clerk() {
                   setTicketFilter("Open");
                 }}
               >
-                <div className="kpi-label">Open Tickets</div>
+                <div className="kpi-head">
+                  <div className="kpi-label">Open Tickets</div>
+                  <svg className="kpi-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                    <circle cx="12" cy="12" r="9" />
+                    <line x1="12" y1="8" x2="12" y2="12" />
+                    <line x1="12" y1="16" x2="12.01" y2="16" />
+                  </svg>
+                </div>
                 <div className="kpi-value kpi-red">
                   {tickets.filter((t) => t.status === "Open").length}
                 </div>
@@ -267,15 +293,17 @@ export default function Clerk() {
                   Tickets ({tickets.filter((t) => t.status === "Open").length} open /{" "}
                   {tickets.length})
                 </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={activeTab === "queries"}
-                  className={`btn btn-tall ${activeTab === "queries" ? "btn-primary" : ""}`}
-                  onClick={() => setActiveTab("queries")}
-                >
-                  Queries ({queryLogs.filter((q) => !q.attachedIntent).length})
-                </button>
+                {isDebugUiEnabled() && (
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeTab === "queries"}
+                    className={`btn btn-tall ${activeTab === "queries" ? "btn-primary" : ""}`}
+                    onClick={() => setActiveTab("queries")}
+                  >
+                    Queries ({queryLogs.filter((q) => !q.attachedIntent).length})
+                  </button>
+                )}
               </div>
               {statusMessage && <span className="clerk-flash">{statusMessage}</span>}
             </div>
@@ -439,7 +467,7 @@ export default function Clerk() {
               </section>
             )}
 
-            {activeTab === "queries" && (
+            {isDebugUiEnabled() && activeTab === "queries" && (
               <section className="card">
                 <div className="card-label">Low-Confidence &amp; Failed Queries (Learning Loop)</div>
                 {queryLogs.length === 0 ? (

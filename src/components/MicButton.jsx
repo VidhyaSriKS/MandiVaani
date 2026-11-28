@@ -1,16 +1,24 @@
 import React from "react";
 
 /**
- * Large circular microphone button with label below.
- * All text props (label, statusText) are already translated by the caller.
+ * Large circular microphone button with layered ring, glow, and label below.
  */
-export default function MicButton({ isListening, disabled, label, statusText, onClick }) {
+export default function MicButton({
+  isListening,
+  isThinking = false,
+  disabled,
+  label,
+  statusText,
+  onClick
+}) {
+  const ringState = isListening ? "listening" : isThinking ? "thinking" : "";
+
   return (
     <div className="mic-wrap">
-      <div className={`mic-ring ${isListening ? "listening" : ""}`}>
+      <div className={`mic-ring ${ringState}`}>
         <button
           type="button"
-          className={`mic-btn ${isListening ? "listening" : ""}`}
+          className={`mic-btn ${ringState}`}
           onClick={onClick}
           disabled={disabled}
           aria-label={label}

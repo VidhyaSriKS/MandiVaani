@@ -186,7 +186,9 @@ export default function Farmer() {
       bags: lot.bags,
       statusText,
       ticketNote,
-      clerkNote: (lot.clerkNote || "").trim()
+      clerkNote: (lot.clerkNote || "").trim(),
+      weighmentDone: lot.weighmentStatus === "Done",
+      paymentPaid: lot.paymentStatus === "Paid"
     });
 
     setStep("IDLE");
@@ -1114,13 +1116,24 @@ export default function Farmer() {
         {/* Visual 3-step guide for farmers */}
         <nav className="stepper" aria-label={t("progressLabel")}>
           <div className={`step-pill ${currentStage === 1 ? "active" : currentStage > 1 ? "done" : ""}`}>
-            {t("stepSpeak")}
+            <svg className="step-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+              <rect x="9" y="2" width="6" height="12" rx="3" />
+              <path d="M5 10a7 7 0 0 0 14 0" />
+            </svg>
+            <span>{t("stepSpeak")}</span>
           </div>
           <div className={`step-pill ${currentStage === 2 ? "active" : currentStage > 2 ? "done" : ""}`}>
-            {t("stepConfirm")}
+            <svg className="step-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true">
+              <polyline points="20 6 9 17 4 12" />
+            </svg>
+            <span>{t("stepConfirm")}</span>
           </div>
           <div className={`step-pill ${currentStage === 3 ? "active" : ""}`}>
-            {t("stepStatus")}
+            <svg className="step-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+              <circle cx="12" cy="12" r="9" />
+              <polyline points="12 7 12 12 15 14" />
+            </svg>
+            <span>{t("stepStatus")}</span>
           </div>
         </nav>
 
@@ -1141,6 +1154,7 @@ export default function Farmer() {
         <section className="mic-section" aria-label={t("stepSpeak")}>
           <MicButton
             isListening={speech.isListening}
+            isThinking={isThinking}
             disabled={!speech.recognitionSupported}
             label={micLabel}
             statusText={micStatus}
@@ -1232,7 +1246,10 @@ export default function Farmer() {
                     processTranscript(phrase);
                   }}
                 >
-                  {phrase}
+                  <svg className="chip-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+                    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                  </svg>
+                  <span>{phrase}</span>
                 </button>
               ))}
             </div>
@@ -1248,7 +1265,13 @@ export default function Farmer() {
 
         {replyText && (
           <section className="card card-reply animate-in" aria-live="polite" aria-atomic="true">
-            <div className="card-label">{t("mandivaaniLabel")}</div>
+            <div className="card-label">
+              <svg className="chat-speaker" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+              </svg>
+              <span>{t("mandivaaniLabel")}</span>
+            </div>
             <p className="reply-text">{replyText}</p>
             {isDebugUiEnabled() && understoodInfo && (
               <div className="debug-line" data-testid="understood-line">

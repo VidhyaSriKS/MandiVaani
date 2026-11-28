@@ -6,6 +6,8 @@
  * src/lib/clerkStore.js and are never exported from here.
  * ============================================================================ */
 
+import { isDebugUiEnabled } from "../config/featureFlags.js";
+
 export const LOTS_STORAGE_KEY = "mandivaani_lots";
 export const TICKETS_STORAGE_KEY = "mandivaani_tickets";
 export const DISPUTE_COUNTER_KEY = "mandivaani_dispute_counter";
@@ -96,6 +98,7 @@ export function createTicket({
  * Never touches mandivaani_lots.
  */
 export function logLowConfidenceQuery({ text, predictedIntent, confidence }) {
+  if (!isDebugUiEnabled()) return null;
   const clean = String(text || "").trim();
   if (!clean) return null;
 
