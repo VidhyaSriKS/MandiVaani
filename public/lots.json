@@ -1,0 +1,102 @@
+[
+  {
+    "lotNumber": "5",
+    "commodity": "maize",
+    "bags": 20,
+    "weighmentStatus": "Done",
+    "paymentStatus": "Pending",
+    "expectedPaymentDate": "2026-11-28",
+    "clerkNote": "buyer check in progress",
+    "lastUpdated": "2026-11-27 09:15"
+  },
+  {
+    "lotNumber": "8",
+    "commodity": "turmeric",
+    "bags": 15,
+    "weighmentStatus": "Done",
+    "paymentStatus": "Pending",
+    "expectedPaymentDate": "2026-11-29",
+    "clerkNote": "at bay 1",
+    "lastUpdated": "2026-11-27 09:20"
+  },
+  {
+    "lotNumber": "15",
+    "commodity": "turmeric",
+    "bags": 25,
+    "weighmentStatus": "Done",
+    "paymentStatus": "Paid",
+    "expectedPaymentDate": "",
+    "clerkNote": "settled via bank transfer",
+    "lastUpdated": "2026-11-27 08:45"
+  },
+  {
+    "lotNumber": "23",
+    "commodity": "groundnut",
+    "bags": 12,
+    "weighmentStatus": "Pending",
+    "paymentStatus": "Pending",
+    "expectedPaymentDate": "",
+    "clerkNote": "queued at weighbridge 2",
+    "lastUpdated": "2026-11-27 10:15"
+  },
+  {
+    "lotNumber": "31",
+    "commodity": "groundnut",
+    "bags": 30,
+    "weighmentStatus": "Done",
+    "paymentStatus": "Paid",
+    "expectedPaymentDate": "",
+    "clerkNote": "receipt issued at counter",
+    "lastUpdated": "2026-11-27 09:05"
+  },
+  {
+    "lotNumber": "42",
+    "commodity": "turmeric",
+    "bags": 18,
+    "weighmentStatus": "Done",
+    "paymentStatus": "Pending",
+    "expectedPaymentDate": "2026-11-28",
+    "clerkNote": "expected tomorrow",
+    "lastUpdated": "2026-11-27 09:30"
+  },
+  {
+    "lotNumber": "58",
+    "commodity": "maize",
+    "bags": 40,
+    "weighmentStatus": "Done",
+    "paymentStatus": "Pending",
+    "expectedPaymentDate": "2026-11-29",
+    "clerkNote": "buyer approval in progress",
+    "lastUpdated": "2026-11-27 10:40"
+  },
+  {
+    "lotNumber": "64",
+    "commodity": "maize",
+    "bags": 22,
+    "weighmentStatus": "Pending",
+    "paymentStatus": "Pending",
+    "expectedPaymentDate": "",
+    "clerkNote": "waiting for moisture check",
+    "lastUpdated": "2026-11-27 11:00"
+  },
+  {
+    "lotNumber": "83",
+    "commodity": "groundnut",
+    "bags": 19,
+    "weighmentStatus": "",
+    "paymentStatus": "",
+    "expectedPaymentDate": "",
+    "clerkNote": "",
+    "lastUpdated": "2026-11-27 11:10"
+  },
+  {
+    "lotNumber": "104",
+    "commodity": "turmeric",
+    "bags": 10,
+    "weighmentStatus": "Pending",
+    "paymentStatus": "Pending",
+    "expectedPaymentDate": "",
+    "clerkNote": "arrived this morning",
+    "lastUpdated": "2026-11-27 07:50"
+  }
+]
