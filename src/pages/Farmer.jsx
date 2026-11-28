@@ -7,10 +7,18 @@ import ConfirmCard from "../components/ConfirmCard.jsx";
 import StatusCard from "../components/StatusCard.jsx";
 import Keypad from "../components/Keypad.jsx";
 import { useSpeech } from "../hooks/useSpeech.js";
-import { isEmbeddingIntentEnabled } from "../config/featureFlags.js";
+import { isDebugUiEnabled, isEmbeddingIntentEnabled } from "../config/featureFlags.js";
+import {
+  confirmAndCreateDisputeTicket,
+  isCancelPhrase,
+  isNoLotPhrase,
+  parseDisputeCategory,
+  resolveDisputeLotStep
+} from "../lib/disputeFlow.js";
 import { classifyWithFallback, initEmbeddingClassifier } from "../lib/embeddingIntent.js";
-import { evaluateFarmerQuery } from "../lib/farmerLookup.js";
-import { parseUtterance } from "../lib/parseUtterance.js";
+import { evaluateFarmerQuery, searchLotsByFilters } from "../lib/farmerLookup.js";
+import { extractSlots, parseUtterance } from "../lib/parseUtterance.js";
+import { isCountableSpeechFailure } from "../lib/speechFailure.js";
 import { buildStatusSentence, buildTicketUpdateText } from "../lib/statusText.js";
 import {
   STORE_EVENT,
@@ -55,12 +63,18 @@ export default function Farmer() {
     issueType: null
   });
   const [mismatchContext, setMismatchContext] = useState(null);
+  const [matchedLot, setMatchedLot] = useState(null);
+  const [disputeDraft, setDisputeDraft] = useState(null);
+  const [convGoal, setConvGoal] = useState(null);
+  const [findTries, setFindTries] = useState(0);
+  const [understoodInfo, setUnderstoodInfo] = useState(null);
   const [pendingIntent, setPendingIntent] = useState(null);
   const [intentSource, setIntentSource] = useState("rules");
   const [modelProgress, setModelProgress] = useState(null);
   const [transcript, setTranscript] = useState("");
   const [replyText, setReplyText] = useState("");
   const [statusInfo, setStatusInfo] = useState(null);
+  const [isThinking, setIsThinking] = useState(false);
   const [failureCount, setFailureCount] = useState(0);
   const [showKeypad, setShowKeypad] = useState(false);
   const [showCallClerk, setShowCallClerk] = useState(false);
@@ -171,7 +185,8 @@ export default function Farmer() {
       commodity: getTranslatedCommodity(lot.commodity),
       bags: lot.bags,
       statusText,
-      ticketNote
+      ticketNote,
+      clerkNote: (lot.clerkNote || "").trim()
     });
 
     setStep("IDLE");
@@ -309,25 +324,42 @@ export default function Farmer() {
     );
   };
 
-  /* ---------- Dispute ticket (only after user selects category) ---------- */
+  /* ---------- Dispute guided steps: lot -> type -> read-back -> Yes -> create ---------- */
+  const translateDisputeCategory = (category) =>
+    category === "Weight"
+      ? t("disputeWeight")
+      : category === "Rate"
+        ? t("disputeRate")
+        : t("disputePayment");
+
+  const handleSelectDisputeType = (category) => {
+    const lotNum = disputeDraft ? disputeDraft.lotNumber : parsed.lotNumber;
+    if (!lotNum || !getLot(lotNum)) {
+      setDisputeDraft(null);
+      setStep("DISPUTE_ASK_LOT");
+      setShowKeypad(true);
+      say(t("disputeAskLot"), "Sure. Which lot number is it about?");
+      return;
+    }
+    setDisputeDraft({ lotNumber: lotNum, category });
+    setParsed((prev) => ({ ...prev, lotNumber: lotNum }));
+    setStep("DISPUTE_CONFIRM");
+    const catLabel = translateDisputeCategory(category);
+    say(
+      t("disputeReadback", { lot: lotNum, category: catLabel }),
+      `Complaint about ${category} for Lot ${lotNum}. Correct?`
+    );
+  };
+
   const handleCreateDispute = (category) => {
-    const lotRecord = getLot(parsed.lotNumber);
-    const commodity = lotRecord ? lotRecord.commodity : parsed.commodity || "unknown";
-    const bags = lotRecord ? lotRecord.bags : parsed.bags !== null ? parsed.bags : "-";
+    const lotNum = disputeDraft ? disputeDraft.lotNumber : parsed.lotNumber;
+    const ticket = confirmAndCreateDisputeTicket({ lotNumber: lotNum, category });
+    if (!ticket) return;
 
-    const ticket = createTicket({
-      lotNumber: parsed.lotNumber,
-      commodity,
-      issueType: `Dispute - ${category}`,
-      isDispute: true
-    });
-
-    const translatedCategory =
-      category === "Weight"
-        ? t("disputeWeight")
-        : category === "Rate"
-          ? t("disputeRate")
-          : t("disputePayment");
+    const lotRecord = getLot(ticket.lotNumber);
+    const commodity = lotRecord ? lotRecord.commodity : "unknown";
+    const bags = lotRecord ? lotRecord.bags : "-";
+    const translatedCategory = translateDisputeCategory(category);
 
     setStatusInfo({
       color: "red",
@@ -344,6 +376,7 @@ export default function Farmer() {
       ticketNote: ""
     });
 
+    setDisputeDraft(null);
     setStep("IDLE");
     say(
       t("ticketCreated", { id: ticket.id }),
@@ -377,13 +410,27 @@ export default function Farmer() {
       dispute: t("intentDispute"),
       repeat: t("intentRepeat"),
       slower: t("intentSlower"),
-      switch_language: t("intentSwitchLanguage")
+      switch_language: t("intentSwitchLanguage"),
+      no_lot_number: t("intentNoLotNumber")
     };
     return map[intent] || t("intentStatus");
   };
 
   /* ---------- Execute a confirmed/high-confidence intent ---------- */
   const executeIntent = (intent, extracted, rawText) => {
+    if (intent === "no_lot_number") {
+      setConvGoal((prev) => prev || "status");
+      setFindTries(0);
+      setStep("FIND_LOT_BY_ATTRS");
+      setShowKeypad(true);
+      setShowCallClerk(true);
+      say(
+        t("noLotFindPrompt"),
+        "No problem. Tell me your crop and how many bags, for example '20 bags of maize'."
+      );
+      return;
+    }
+
     if (intent === "repeat") {
       setStep("IDLE");
       speech.replay();
@@ -411,6 +458,16 @@ export default function Farmer() {
 
     if (intent === "count" && !extracted.lotNumber) {
       const lots = listLots();
+      const slots = extractSlots(rawText);
+      const search = searchLotsByFilters(slots, lots);
+      if (search.mode === "search") {
+        setStep("IDLE");
+        say(
+          t("countFilteredSummary", { count: search.matches.length }),
+          `${search.matches.length} matching lots found.`
+        );
+        return;
+      }
       const pending = lots.filter(
         (l) => l.weighmentStatus !== "Done" || l.paymentStatus !== "Paid"
       ).length;
@@ -437,6 +494,79 @@ export default function Farmer() {
     }
 
     if (!extracted.lotNumber) {
+      if (intent === "dispute") {
+        setConvGoal("complaint");
+        setDisputeDraft({ lotNumber: null, category: null });
+        setStep("DISPUTE_ASK_LOT");
+        setShowKeypad(true);
+        say(t("disputeAskLot"), "Sure. Which lot number is it about?");
+        return;
+      }
+
+      const slots = extractSlots(rawText);
+      const search = searchLotsByFilters(slots, listLots());
+      if (search.mode === "search") {
+        const count = search.matches.length;
+        if (count === 0) {
+          setStep("IDLE");
+          setShowKeypad(true);
+          setShowCallClerk(true);
+          say(
+            t("searchNoMatch"),
+            "No matching lot was found. Please enter your lot number on the keypad or call the clerk."
+          );
+          return;
+        }
+        if (count === 1) {
+          const onlyLot = search.matches[0];
+          const localComm = getTranslatedCommodity(onlyLot.commodity);
+          setMatchedLot(onlyLot);
+          setParsed({
+            lotNumber: onlyLot.lotNumber,
+            commodity: onlyLot.commodity,
+            bags: onlyLot.bags,
+            issueType: extracted.issueType
+          });
+          setStep("CONFIRM_FOUND_LOT");
+          say(
+            t("searchSingleMatch", {
+              lot: onlyLot.lotNumber,
+              commodity: localComm,
+              bags: onlyLot.bags
+            }),
+            `I found Lot ${onlyLot.lotNumber}, ${onlyLot.commodity}, ${onlyLot.bags} bags. Is this your lot?`
+          );
+          return;
+        }
+        if (count <= 3) {
+          const localSummaries = search.matches
+            .map((m) =>
+              t("searchMatchItem", {
+                lot: m.lotNumber,
+                commodity: getTranslatedCommodity(m.commodity),
+                bags: m.bags
+              })
+            )
+            .join("; ");
+          const enSummaries = search.matches
+            .map((m) => `Lot ${m.lotNumber} (${m.commodity}, ${m.bags} bags)`)
+            .join("; ");
+          setStep("IDLE");
+          say(
+            t("searchMultiMatch", { count, summaries: localSummaries }),
+            `${count} lots match: ${enSummaries}. Which one is yours?`
+          );
+          return;
+        }
+        setStep("IDLE");
+        setShowKeypad(true);
+        say(
+          t("searchManyMatch", { count }),
+          `${count} lots match. How many bags, or what is your lot number?`
+        );
+        return;
+      }
+
       setStep("IDLE");
       say(
         t("slotFillPrompt"),
@@ -456,6 +586,232 @@ export default function Farmer() {
   /* ---------- Process transcript from speech or text ---------- */
   const processTranscript = async (text) => {
     setTranscript(text);
+
+    if (isCancelPhrase(text)) {
+      setConvGoal(null);
+      setDisputeDraft(null);
+      setMatchedLot(null);
+      setPendingIntent(null);
+      setMismatchContext(null);
+      setFindTries(0);
+      setFailureCount(0);
+      setStatusInfo(null);
+      setUnderstoodInfo(null);
+      setShowCallClerk(false);
+      setStep("IDLE");
+      say(t("cancelledFlow"), "Okay, cancelled. How can I help you?");
+      return;
+    }
+
+    if (step === "DISPUTE_ASK_LOT") {
+      if (isNoLotPhrase(text)) {
+        setFailureCount(0);
+        setFindTries(0);
+        setConvGoal("complaint");
+        setStep("FIND_LOT_BY_ATTRS");
+        setShowKeypad(true);
+        setShowCallClerk(true);
+        say(
+          t("noLotFindPrompt"),
+          "No problem. Tell me your crop and how many bags, for example '20 bags of maize'."
+        );
+        return;
+      }
+      const res = resolveDisputeLotStep(text);
+      if (res.action === "ASK_LOT") {
+        say(t("disputeAskLot"), "Sure. Which lot number is it about?");
+        return;
+      }
+      if (res.action === "NOT_FOUND") {
+        setDisputeDraft(null);
+        setConvGoal(null);
+        setStep("IDLE");
+        setShowKeypad(true);
+        setShowCallClerk(true);
+        setStatusInfo({
+          color: "red",
+          badge: t("badgeNotFound"),
+          summary: t("lotNotFound", { lot: res.lotNumber }),
+          lot: res.lotNumber,
+          commodity: "-",
+          bags: "-",
+          statusText: t("statusValueNotFound"),
+          ticketNote: ""
+        });
+        say(
+          t("lotNotFound", { lot: res.lotNumber }),
+          `I can't find Lot ${res.lotNumber}. Please call the clerk.`
+        );
+        return;
+      }
+      setFailureCount(0);
+      setDisputeDraft({ lotNumber: res.lot.lotNumber, category: null });
+      setParsed({
+        lotNumber: res.lot.lotNumber,
+        commodity: res.lot.commodity,
+        bags: res.lot.bags,
+        issueType: "dispute"
+      });
+      setStep("DISPUTE_SUBTYPE");
+      say(t("disputeQuestion"), "Is it about weight, rate or payment?");
+      return;
+    }
+
+    if (step === "FIND_LOT_BY_ATTRS") {
+      const directLot = parseUtterance(text).lotNumber;
+      if (directLot) {
+        const found = getLot(directLot);
+        if (!found) {
+          setConvGoal(null);
+          setStep("IDLE");
+          setShowKeypad(true);
+          setShowCallClerk(true);
+          say(t("cantFindCallClerk"), "I can't find it. Please call the clerk.");
+          return;
+        }
+        setFailureCount(0);
+        if (convGoal === "complaint") {
+          setDisputeDraft({ lotNumber: found.lotNumber, category: null });
+          setParsed({
+            lotNumber: found.lotNumber,
+            commodity: found.commodity,
+            bags: found.bags,
+            issueType: "dispute"
+          });
+          setStep("DISPUTE_SUBTYPE");
+          say(t("disputeQuestion"), "Is it about weight, rate or payment?");
+        } else {
+          setConvGoal(null);
+          showLotStatus(found);
+        }
+        return;
+      }
+
+      const slots = extractSlots(text);
+      const search = searchLotsByFilters(slots, listLots());
+      if (search.mode === "none") {
+        const nextTry = findTries + 1;
+        setFindTries(nextTry);
+        if (nextTry >= 2) {
+          setConvGoal(null);
+          setStep("IDLE");
+          setShowKeypad(true);
+          setShowCallClerk(true);
+          say(t("cantFindCallClerk"), "I can't find it. Please call the clerk.");
+        } else {
+          say(
+            t("noLotFindPrompt"),
+            "No problem. Tell me your crop and how many bags, for example '20 bags of maize'."
+          );
+        }
+        return;
+      }
+
+      setFailureCount(0);
+      setFindTries(0);
+      const count = search.matches.length;
+      if (count === 0) {
+        setConvGoal(null);
+        setStep("IDLE");
+        setShowKeypad(true);
+        setShowCallClerk(true);
+        say(t("cantFindCallClerk"), "I can't find it. Please call the clerk.");
+        return;
+      }
+      if (count === 1) {
+        const onlyLot = search.matches[0];
+        setMatchedLot(onlyLot);
+        setParsed({
+          lotNumber: onlyLot.lotNumber,
+          commodity: onlyLot.commodity,
+          bags: onlyLot.bags,
+          issueType: convGoal === "complaint" ? "dispute" : "status_check"
+        });
+        setStep("CONFIRM_FOUND_LOT");
+        say(
+          t("searchSingleMatch", {
+            lot: onlyLot.lotNumber,
+            commodity: getTranslatedCommodity(onlyLot.commodity),
+            bags: onlyLot.bags
+          }),
+          `I found Lot ${onlyLot.lotNumber}, ${onlyLot.commodity}, ${onlyLot.bags} bags. Is this your lot?`
+        );
+        return;
+      }
+      if (count <= 3) {
+        const localSummaries = search.matches
+          .map((m) =>
+            t("searchMatchItem", {
+              lot: m.lotNumber,
+              commodity: getTranslatedCommodity(m.commodity),
+              bags: m.bags
+            })
+          )
+          .join("; ");
+        const enSummaries = search.matches
+          .map((m) => `Lot ${m.lotNumber} (${m.commodity}, ${m.bags} bags)`)
+          .join("; ");
+        setStep("DISPUTE_ASK_LOT");
+        say(
+          t("searchMultiMatch", { count, summaries: localSummaries }),
+          `${count} lots match: ${enSummaries}. Which one is yours?`
+        );
+        return;
+      }
+      setShowKeypad(true);
+      say(
+        t("searchManyMatch", { count }),
+        `${count} lots match. How many bags, or what is your lot number?`
+      );
+      return;
+    }
+
+    if (step === "DISPUTE_CONFIRM" && disputeDraft) {
+      if (isYes(text)) {
+        setConvGoal(null);
+        handleCreateDispute(disputeDraft.category);
+      } else if (isNo(text)) {
+        setDisputeDraft(null);
+        setConvGoal(null);
+        setStep("IDLE");
+        say(t("noQueryRaised"), "Okay, no query was raised.");
+      } else {
+        say(t("sayYesOrNo"), "Please say yes or no, or tap Yes or No.");
+      }
+      return;
+    }
+
+    if (step === "CONFIRM_FOUND_LOT" && matchedLot) {
+      if (isYes(text)) {
+        const lot = matchedLot;
+        setMatchedLot(null);
+        if (convGoal === "complaint") {
+          setDisputeDraft({ lotNumber: lot.lotNumber, category: null });
+          setParsed({
+            lotNumber: lot.lotNumber,
+            commodity: lot.commodity,
+            bags: lot.bags,
+            issueType: "dispute"
+          });
+          setStep("DISPUTE_SUBTYPE");
+          say(t("disputeQuestion"), "Is it about weight, rate or payment?");
+        } else {
+          setConvGoal(null);
+          showLotStatus(lot);
+        }
+      } else if (isNo(text)) {
+        setMatchedLot(null);
+        setConvGoal(null);
+        setStep("IDLE");
+        say(
+          t("noLotHeard"),
+          "I could not hear a lot number. Please say your lot number, for example Lot 42."
+        );
+      } else {
+        say(t("sayYesOrNo"), "Please say yes or no, or tap Yes or No.");
+      }
+      return;
+    }
 
     if (step === "CONFIRM_INTENT" && pendingIntent) {
       if (isYes(text)) {
@@ -512,10 +868,8 @@ export default function Farmer() {
     }
 
     if (step === "DISPUTE_SUBTYPE") {
-      const lower = text.toLowerCase();
-      if (/weight|weigh|எடை|वजन/i.test(lower)) handleCreateDispute("Weight");
-      else if (/rate|price|விலை|भाव|रेट/i.test(lower)) handleCreateDispute("Rate");
-      else if (/payment|money|pay|பணம்|पैसा|भुगतान/i.test(lower)) handleCreateDispute("Payment");
+      const cat = parseDisputeCategory(text);
+      if (cat) handleSelectDisputeType(cat);
       else say(t("sayWeightRatePayment"), "Please say weight, rate, or payment.");
       return;
     }
@@ -531,18 +885,46 @@ export default function Farmer() {
       return;
     }
 
+    // Clear previous result card at the start of every new question
+    setStatusInfo(null);
+    setShowCallClerk(false);
+    setUnderstoodInfo(null);
+
     // Offline NLU: extract slots via rules/fuzzy; classify intent via optional model or rules fallback
+    setIsThinking(true);
+    let intentResult;
+    try {
+      intentResult = await classifyWithFallback(text);
+    } finally {
+      setIsThinking(false);
+    }
+    const slots = extractSlots(text);
     const extracted = parseUtterance(text);
-    const { intent, confidence, source } = await classifyWithFallback(text);
+    const { intent, confidence, source } = intentResult;
     setIntentSource(source);
 
-    if (confidence >= 0.75) {
+    const searchCheck = searchLotsByFilters(slots, listLots());
+    const hasUsableSlots = Boolean(extracted.lotNumber) || searchCheck.mode === "search";
+
+    const filterEntries = [];
+    if (extracted.lotNumber) filterEntries.push(`lot = ${extracted.lotNumber}`);
+    for (const [k, v] of Object.entries(searchCheck.filters || {})) {
+      filterEntries.push(`${k} = ${v}`);
+    }
+    setUnderstoodInfo({
+      heard: text,
+      intent,
+      filters: filterEntries.join(", ") || "-"
+    });
+
+    if (hasUsableSlots || confidence >= 0.75) {
       setFailureCount(0);
       executeIntent(intent, extracted, text);
       return;
     }
 
     if (confidence >= 0.45) {
+      setFailureCount(0);
       logLowConfidenceQuery({ text, predictedIntent: intent, confidence });
       setPendingIntent({ intent, extracted, text });
       setParsed(extracted);
@@ -578,12 +960,14 @@ export default function Farmer() {
   const beginListenCycle = () => {
     speech.startListening({
       onTranscript: (text) => {
-        setFailureCount(0);
         processTranscript(text);
       },
       onFailure: (code) => {
         if (code === "unsupported" || code === "not-allowed") {
           setShowKeypad(true);
+          return;
+        }
+        if (!isCountableSpeechFailure(code)) {
           return;
         }
         setFailureCount((prev) => {
@@ -617,6 +1001,9 @@ export default function Farmer() {
       speech.stopListening();
       return;
     }
+    if (failureCount >= 2) {
+      setFailureCount(0);
+    }
     if (!hasGreeted) {
       setHasGreeted(true);
       const greetingLocal = t("greeting");
@@ -629,8 +1016,14 @@ export default function Farmer() {
     beginListenCycle();
   };
 
-  /* ---------- Keypad lot submission (direct lookup, read-only) ---------- */
+  /* ---------- Keypad lot submission (direct lookup or dispute lot step) ---------- */
   const handleKeypadSubmit = (lotNum) => {
+    if (step === "DISPUTE_ASK_LOT") {
+      processTranscript(lotNum);
+      return;
+    }
+    setStatusInfo(null);
+    setShowCallClerk(false);
     setStep("IDLE");
     handleLookupByLot({
       lotNumber: lotNum,
@@ -660,15 +1053,21 @@ export default function Farmer() {
   const micLabel = speech.isListening ? t("micListening") : t("micIdle");
   const micStatus = speech.isListening
     ? t("micListeningHint")
-    : speech.recognitionSupported
-      ? t("micHint")
-      : t("micHintUnavailable");
+    : isThinking
+      ? t("thinkingStatus")
+      : speech.recognitionSupported
+        ? t("micHint")
+        : t("micHintUnavailable");
 
   const currentStage =
     step === "CONFIRM_INTENT" ||
+    step === "CONFIRM_FOUND_LOT" ||
     step === "CONFIRM_MISMATCH" ||
     step === "MISMATCH_TICKET_OFFER" ||
+    step === "DISPUTE_ASK_LOT" ||
+    step === "FIND_LOT_BY_ATTRS" ||
     step === "DISPUTE_SUBTYPE" ||
+    step === "DISPUTE_CONFIRM" ||
     step === "MISSING_DATA_OFFER"
       ? 2
       : statusInfo
@@ -795,12 +1194,14 @@ export default function Farmer() {
             </button>
           </div>
 
-          <div className="debug-line" data-testid="intent-source">
-            Intent: {intentSource}
-            {modelProgress !== null ? ` (loading ${modelProgress}%)` : ""}
-          </div>
+          {isDebugUiEnabled() && (
+            <div className="debug-line" data-testid="intent-source">
+              Intent: {intentSource}
+              {modelProgress !== null ? ` (loading ${modelProgress}%)` : ""}
+            </div>
+          )}
 
-          {speech.errorCode && (
+          {isDebugUiEnabled() && speech.errorCode && (
             <div className="debug-line" data-testid="speech-debug">
               Speech debug: {speech.errorCode} (failures: {failureCount})
             </div>
@@ -826,6 +1227,7 @@ export default function Farmer() {
                   type="button"
                   className="example-chip"
                   onClick={() => {
+                    setFailureCount(0);
                     setStep("IDLE");
                     processTranscript(phrase);
                   }}
@@ -848,12 +1250,37 @@ export default function Farmer() {
           <section className="card card-reply animate-in" aria-live="polite" aria-atomic="true">
             <div className="card-label">{t("mandivaaniLabel")}</div>
             <p className="reply-text">{replyText}</p>
+            {isDebugUiEnabled() && understoodInfo && (
+              <div className="debug-line" data-testid="understood-line">
+                {t("understoodPrefix")}: &ldquo;{understoodInfo.heard}&rdquo; | {understoodInfo.intent} | {understoodInfo.filters}
+              </div>
+            )}
 
             <ConfirmCard
-              step={step}
+              step={step === "CONFIRM_FOUND_LOT" ? "CONFIRM" : step}
               parsed={parsed}
               onYes={() => {
-                if (step === "CONFIRM_INTENT" && pendingIntent) {
+                if (step === "DISPUTE_CONFIRM" && disputeDraft) {
+                  setConvGoal(null);
+                  handleCreateDispute(disputeDraft.category);
+                } else if (step === "CONFIRM_FOUND_LOT" && matchedLot) {
+                  const lot = matchedLot;
+                  setMatchedLot(null);
+                  if (convGoal === "complaint") {
+                    setDisputeDraft({ lotNumber: lot.lotNumber, category: null });
+                    setParsed({
+                      lotNumber: lot.lotNumber,
+                      commodity: lot.commodity,
+                      bags: lot.bags,
+                      issueType: "dispute"
+                    });
+                    setStep("DISPUTE_SUBTYPE");
+                    say(t("disputeQuestion"), "Is it about weight, rate or payment?");
+                  } else {
+                    setConvGoal(null);
+                    showLotStatus(lot);
+                  }
+                } else if (step === "CONFIRM_INTENT" && pendingIntent) {
                   const { intent, extracted, text: origText } = pendingIntent;
                   setPendingIntent(null);
                   setFailureCount(0);
@@ -863,7 +1290,19 @@ export default function Farmer() {
                 }
               }}
               onNo={() => {
-                if (step === "CONFIRM_INTENT") {
+                if (step === "DISPUTE_CONFIRM") {
+                  setDisputeDraft(null);
+                  setStep("IDLE");
+                  say(t("noQueryRaised"), "Okay, no query was raised.");
+                } else if (step === "CONFIRM_FOUND_LOT") {
+                  setMatchedLot(null);
+                  setConvGoal(null);
+                  setStep("IDLE");
+                  say(
+                    t("noLotHeard"),
+                    "I could not hear a lot number. Please say your lot number, for example Lot 42."
+                  );
+                } else if (step === "CONFIRM_INTENT") {
                   setPendingIntent(null);
                   setStep("IDLE");
                   const nextFail = failureCount + 1;
@@ -885,7 +1324,7 @@ export default function Farmer() {
                   handleMismatchNo();
                 }
               }}
-              onSelectDisputeType={handleCreateDispute}
+              onSelectDisputeType={handleSelectDisputeType}
               onRaiseQuery={handleRaiseMissingQuery}
               onRaiseMismatchTicket={handleRaiseMismatchTicket}
               onCallClerk={showCallClerk ? handleCallClerk : null}
@@ -893,7 +1332,10 @@ export default function Farmer() {
           </section>
         )}
 
-        <StatusCard statusInfo={statusInfo} />
+        <StatusCard
+          statusInfo={statusInfo}
+          onSpeakClerkNote={(note) => speech.speak(note, note)}
+        />
 
         {(showKeypad || showManualFallback || !speech.recognitionSupported) && (
           <Keypad onSubmit={handleKeypadSubmit} />
@@ -912,6 +1354,7 @@ export default function Farmer() {
                 if (!manualText.trim()) return;
                 const val = manualText.trim();
                 setManualText("");
+                setFailureCount(0);
                 setStep("IDLE");
                 processTranscript(val);
               }}
@@ -929,6 +1372,20 @@ export default function Farmer() {
             </form>
           </section>
         )}
+
+        <section className="card how-to-try" aria-label={t("howToTryTitle")}>
+          <div className="try-header">
+            <div className="card-label" style={{ marginBottom: 0 }}>
+              {t("howToTryTitle")}
+            </div>
+            <span className="demo-badge">{t("demoDataLabel")}</span>
+          </div>
+          <ol className="how-to-list">
+            <li>{t("howToTryStep1")}</li>
+            <li>{t("howToTryStep2")}</li>
+            <li>{t("howToTryStep3")}</li>
+          </ol>
+        </section>
       </main>
 
       <footer className="farmer-footer">

@@ -30,12 +30,22 @@ function StatusGlyph({ color }) {
  * Status card showing lot lookup results.
  * Grid labels are now translated via i18n.
  */
-export default function StatusCard({ statusInfo }) {
+export default function StatusCard({ statusInfo, onSpeakClerkNote }) {
   const { t } = useI18n();
 
   if (!statusInfo) return null;
 
-  const { color, badge, summary, lot, commodity, bags, statusText, ticketNote } = statusInfo;
+  const {
+    color,
+    badge,
+    summary,
+    lot,
+    commodity,
+    bags,
+    statusText,
+    ticketNote,
+    clerkNote
+  } = statusInfo;
 
   return (
     <section className={`status-card status-${color} animate-in`} aria-live="polite">
@@ -53,6 +63,22 @@ export default function StatusCard({ statusInfo }) {
       </div>
 
       <p className="big-text">{summary}</p>
+      {clerkNote && (
+        <div className="clerk-note-row" data-testid="clerk-note-line">
+          <span>
+            <strong>{t("clerkNoteLabel")}</strong> {clerkNote}
+          </span>
+          {onSpeakClerkNote && (
+            <button
+              type="button"
+              className="btn btn-note-hear"
+              onClick={() => onSpeakClerkNote(clerkNote)}
+            >
+              {t("hearClerkNote")}
+            </button>
+          )}
+        </div>
+      )}
       {ticketNote && <p className="ticket-update-note">{ticketNote}</p>}
 
       <div className="status-grid">

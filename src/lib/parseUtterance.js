@@ -154,15 +154,43 @@ export function parseUtterance(sentence) {
   };
 }
 
+function extractStatusWithNegation(text) {
+  const normalized = normalizeText(text, { mapTransliterations: true });
+  const lower = unifyUnicode(text);
+  const combined = `${normalized} ${lower}`;
+
+  // Negated status phrases: "not done", "not weighed", "not received", "not paid", "not updated"
+  if (
+    /\bnot\s+(done|weighed|completed|complete|paid|received|settled|updated)\b|\b(done|weighed|paid|received|settled|updated)\s+not\b|முடியவில்லை|வரவில்லை|नहीं\s+(हुई|हुआ|मिले|मिला)/i.test(
+      combined
+    )
+  ) {
+    return { statusWord: "pending", statusExact: true };
+  }
+
+  // Strip negation tokens before matching positive status words so "don't" never fuzzy-matches "done"
+  const negationSet = new Set(
+    (WORDS_CONFIG.negationWords || []).map((w) => w.toLowerCase())
+  );
+  const filteredTokens = normalized
+    .split(/\s+/)
+    .filter((tok) => tok && !negationSet.has(tok) && tok !== "t");
+  const cleanForStatus = filteredTokens.join(" ");
+
+  const statusWord = fuzzyFindInMap(cleanForStatus, WORDS_CONFIG.statusWords || {});
+  return { statusWord, statusExact: Boolean(statusWord) };
+}
+
 /**
  * Extended slot extractor returning core slots plus statusWord and dateWord.
  */
 export function extractSlots(sentence) {
   const core = parseUtterance(sentence);
   const normalized = normalizeText(sentence, { mapTransliterations: true });
+  const { statusWord } = extractStatusWithNegation(sentence);
   return {
     ...core,
-    statusWord: fuzzyFindInMap(normalized, WORDS_CONFIG.statusWords || {}),
+    statusWord,
     dateWord: fuzzyFindInMap(normalized, WORDS_CONFIG.dateWords || {})
   };
 }

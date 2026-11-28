@@ -25,9 +25,9 @@ globalThis.CustomEvent = class CustomEvent {
   }
 };
 
-const { LOTS_STORAGE_KEY, createTicket, getLot, getTickets, listLots } = await import("./store.js");
-const { resolveTicket, saveLot } = await import("./clerkStore.js");
-const { buildStatusSentence } = await import("./statusText.js");
+const { LOTS_STORAGE_KEY, TICKETS_STORAGE_KEY, createTicket, getLot, getTickets, getTicketsForLot, listLots } = await import("./store.js");
+const { filterTickets, reopenTicket, resolveTicket, saveLot } = await import("./clerkStore.js");
+const { buildTicketUpdateText, buildStatusSentence } = await import("./statusText.js");
 
 const lotsFixture = JSON.parse(
   fs.readFileSync(path.resolve("public/lots.json"), "utf8")
@@ -86,4 +86,60 @@ test("resolving a Details Mismatch ticket does not modify the lot record automat
     lotsSnapshot,
     "Resolving a mismatch ticket must not alter lots"
   );
+});
+
+test("ticket lifecycle: create on Lot 5, resolve with reply, verify farmer lookup, then reopen", () => {
+  localStorage.setItem(LOTS_STORAGE_KEY, JSON.stringify(lotsFixture));
+  localStorage.removeItem(TICKETS_STORAGE_KEY);
+
+  const created = createTicket({
+    lotNumber: "5",
+    commodity: "maize",
+    issueType: "Dispute - Weight",
+    isDispute: true
+  });
+  assert.equal(created.status, "Open");
+  assert.equal(getTickets().filter((t) => t.status === "Open").length, 1);
+
+  resolveTicket(created.id, "Re-weighed at bay 2");
+  const afterResolve = getTickets();
+  assert.equal(afterResolve.length, 1);
+  assert.equal(afterResolve[0].status, "Resolved");
+  assert.equal(afterResolve[0].clerkReply, "Re-weighed at bay 2");
+  assert.ok(afterResolve[0].resolvedAt, "resolvedAt timestamp should be saved");
+  assert.equal(afterResolve.filter((t) => t.status === "Open").length, 0);
+
+  // Next farmer lookup for Lot 5 includes clerk reply and resolved status
+  const lot5Tickets = getTicketsForLot("5");
+  const updateText = buildTicketUpdateText(lot5Tickets, "en-IN");
+  assert.match(updateText, /Resolved/);
+  assert.match(updateText, /Re-weighed at bay 2/);
+
+  // Reopen sets status back to Open
+  reopenTicket(created.id);
+  const afterReopen = getTickets();
+  assert.equal(afterReopen[0].status, "Open");
+  assert.equal(afterReopen.filter((t) => t.status === "Open").length, 1);
+});
+
+test("filterTickets filters All, Open, and Resolved and stays consistent across Resolve/Reopen", () => {
+  localStorage.setItem(LOTS_STORAGE_KEY, JSON.stringify(lotsFixture));
+  localStorage.removeItem(TICKETS_STORAGE_KEY);
+
+  const t1 = createTicket({ lotNumber: "5", commodity: "maize", issueType: "Dispute - Weight", isDispute: true });
+  const t2 = createTicket({ lotNumber: "8", commodity: "turmeric", issueType: "Dispute - Payment", isDispute: true });
+  resolveTicket(t1.id, "Checked");
+
+  const all = getTickets();
+  assert.equal(filterTickets(all, "All").length, 2);
+  assert.equal(filterTickets(all, "Open").length, 1);
+  assert.equal(filterTickets(all, "Open")[0].id, t2.id);
+  assert.equal(filterTickets(all, "Resolved").length, 1);
+  assert.equal(filterTickets(all, "Resolved")[0].id, t1.id);
+
+  // Reopen t1 while filtering: Open becomes 2, Resolved becomes 0
+  reopenTicket(t1.id);
+  const afterReopen = getTickets();
+  assert.equal(filterTickets(afterReopen, "Open").length, 2);
+  assert.equal(filterTickets(afterReopen, "Resolved").length, 0);
 });

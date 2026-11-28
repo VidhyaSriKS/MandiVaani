@@ -4,8 +4,8 @@
  * Generates ONE short sentence strictly from a lot's current fields and active
  * language (ta-IN, hi-IN, en-IN). Never invents dates or payment amounts.
  *
- * Uses the central i18n strings for sentence templates so Tamil/Hindi text is
- * never built by concatenating English fragments.
+ * formatExpectedDate(dateISO, now, language) is the ONLY source of date
+ * wording for both the status card and spoken replies.
  * ============================================================================ */
 
 import strings from "../i18n/strings.js";
@@ -33,7 +33,98 @@ function commodityLabel(commodity, lang) {
   return commodity;
 }
 
-export function buildStatusSentence(lot, lang = "en-IN") {
+/**
+ * Parse an ISO YYYY-MM-DD date string into local midnight Date, or null.
+ */
+function parseLocalIsoDate(isoDate) {
+  const m = String(isoDate || "").trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return null;
+  const year = parseInt(m[1], 10);
+  const monthIdx = parseInt(m[2], 10) - 1;
+  const day = parseInt(m[3], 10);
+  const d = new Date(year, monthIdx, day);
+  if (d.getFullYear() !== year || d.getMonth() !== monthIdx || d.getDate() !== day) {
+    return null;
+  }
+  return d;
+}
+
+/**
+ * Format an ISO YYYY-MM-DD date as "28 November" (or Tamil/Hindi equivalent).
+ */
+export function formatHumanDate(isoDate, lang = "en-IN") {
+  const d = parseLocalIsoDate(isoDate);
+  if (!d) return String(isoDate || "");
+  const short = toShort(lang);
+  const monthList = strings.months[short] || strings.months.en;
+  const monthName = monthList[d.getMonth()] || "";
+  return `${d.getDate()} ${monthName}`.trim();
+}
+
+/**
+ * Single source of date wording for status cards and spoken replies.
+ * Returns exactly one phrase:
+ *   "today", "tomorrow", "yesterday", "was expected on <date>", or "<day> <Month>".
+ * Returns "" if dateISO is empty.
+ */
+export function formatExpectedDate(dateISO, now = new Date(), language = "en-IN") {
+  if (!dateISO || !String(dateISO).trim()) return "";
+  const short = toShort(language);
+  const target = parseLocalIsoDate(dateISO);
+  if (!target) return String(dateISO).trim();
+
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const diffDays = Math.round((target.getTime() - today.getTime()) / 86400000);
+
+  if (diffDays === 0) {
+    return strings.dateToday[short] || strings.dateToday.en;
+  }
+  if (diffDays === 1) {
+    return strings.dateTomorrow[short] || strings.dateTomorrow.en;
+  }
+  if (diffDays === -1) {
+    return strings.dateYesterday[short] || strings.dateYesterday.en;
+  }
+
+  const humanDate = formatHumanDate(dateISO, language);
+
+  if (diffDays < -1) {
+    return interp(strings.statusWasExpectedDate[short] || strings.statusWasExpectedDate.en, {
+      date: humanDate
+    }).replace(/^,\s*/, "");
+  }
+
+  return humanDate;
+}
+
+function buildDateClause(dateISO, now, language) {
+  const phrase = formatExpectedDate(dateISO, now, language);
+  if (!phrase) return "";
+  const short = toShort(language);
+  const target = parseLocalIsoDate(dateISO);
+  if (!target) {
+    return interp(strings.statusExpectedDate[short] || strings.statusExpectedDate.en, {
+      date: phrase
+    });
+  }
+
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const diffDays = Math.round((target.getTime() - today.getTime()) / 86400000);
+
+  if (diffDays === 0 || diffDays === 1 || diffDays === -1) {
+    return interp(strings.statusExpectedRelative[short] || strings.statusExpectedRelative.en, {
+      when: phrase
+    });
+  }
+  if (diffDays < -1) {
+    return `, ${phrase}`;
+  }
+  return interp(strings.statusExpectedDate[short] || strings.statusExpectedDate.en, {
+    date: phrase
+  });
+}
+
+export function buildStatusSentence(lot, lang = "en-IN", now = new Date()) {
   if (!lot) return "";
   const short = toShort(lang);
 
@@ -54,10 +145,8 @@ export function buildStatusSentence(lot, lang = "en-IN") {
 
   const datePart =
     lot.paymentStatus === "Pending" && lot.expectedPaymentDate
-      ? interp(strings.statusExpectedDate[short] || strings.statusExpectedDate.en, { date: lot.expectedPaymentDate })
+      ? buildDateClause(lot.expectedPaymentDate, now, lang)
       : "";
-
-  const notePart = lot.clerkNote ? ` (${lot.clerkNote})` : "";
 
   return interp(strings.statusSentence[short] || strings.statusSentence.en, {
     lot: lot.lotNumber,
@@ -65,8 +154,7 @@ export function buildStatusSentence(lot, lang = "en-IN") {
     commodity: comm,
     weighment: wText,
     payment: pText,
-    date: datePart,
-    note: notePart
+    date: datePart
   });
 }
 

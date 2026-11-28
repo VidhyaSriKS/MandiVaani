@@ -149,5 +149,27 @@ export const WORDS_CONFIG = {
     today: ["today", "இன்று", "आज"],
     tomorrow: ["tomorrow", "நாளை", "कल"],
     yesterday: ["yesterday", "நேற்று"]
-  }
+  },
+
+  negationWords: [
+    "don't", "dont", "don", "do not", "not", "no", "without", "forgot",
+    "theriyathu", "theriyadhu", "maranthuten",
+    "தெரியாது", "இல்லை", "மறந்துவிட்டது",
+    "नहीं", "पता नहीं", "भूल गया", "बिना"
+  ],
+
+  noLotPhrases: [
+    "don't know lot number", "dont know lot number", "don't know the lot number",
+    "don't know my lot number", "dont know my lot number",
+    "forgot my lot number", "forgot the lot number", "forgot lot number", "no lot number",
+    "without lot number", "lot number theriyathu", "lot number theriyadhu",
+    "லாட் எண் தெரியாது", "லாட் நம்பர் தெரியாது", "லாட் நம்பர் மறந்துவிட்டது",
+    "लॉट नंबर नहीं पता", "लॉट नंबर भूल गया", "लॉट नंबर नहीं है"
+  ],
+
+  cancelPhrases: [
+    "cancel", "start again", "start over", "never mind", "nevermind", "forget it",
+    "ரத்து செய்", "மீண்டும் தொடங்கு", "வேண்டாம்",
+    "रद्द करें", "फिर से शुरू करें", "छोड़ो", "रहने दो"
+  ]
 };

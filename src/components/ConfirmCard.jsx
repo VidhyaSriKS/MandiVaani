@@ -20,7 +20,10 @@ export default function ConfirmCard({
 
   return (
     <div className="confirm-area">
-      {(step === "CONFIRM" || step === "CONFIRM_MISMATCH" || step === "CONFIRM_INTENT") && (
+      {(step === "CONFIRM" ||
+        step === "CONFIRM_MISMATCH" ||
+        step === "CONFIRM_INTENT" ||
+        step === "DISPUTE_CONFIRM") && (
         <>
           {parsed && parsed.lotNumber && (
             <div className="parsed-pills" aria-label={t("stepConfirm")}>

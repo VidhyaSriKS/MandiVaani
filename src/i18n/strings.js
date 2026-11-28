@@ -68,6 +68,36 @@ const strings = {
     hi: "सुन रहा हूँ... अब बोलें",
     en: "Listening... speak now"
   },
+  thinkingStatus: {
+    ta: "சிந்திக்கிறது...",
+    hi: "सोच रहा हूँ...",
+    en: "Thinking..."
+  },
+  demoDataLabel: {
+    ta: "மாதிரி தரவு",
+    hi: "नमूना डेटा",
+    en: "Demo data"
+  },
+  howToTryTitle: {
+    ta: "பயன்படுத்தும் முறை",
+    hi: "उपयोग करने का तरीका",
+    en: "How to try"
+  },
+  howToTryStep1: {
+    ta: "மைக்கைத் தட்டி (அல்லது மாதிரி வரியை) உங்கள் லாட் எண்ணைச் சொல்லுங்கள்.",
+    hi: "माइक दबाएं (या उदाहरण चुनें) और अपना लॉट नंबर बोलें।",
+    en: "Tap the mic (or a sample phrase) and say your lot number."
+  },
+  howToTryStep2: {
+    ta: "விவரங்களை ஆம் அல்லது இல்லை என உறுதிசெய்யுங்கள்.",
+    hi: "हाँ या नहीं से विवरण की पुष्टि करें।",
+    en: "Confirm the details with Yes or No."
+  },
+  howToTryStep3: {
+    ta: "வெயிட்மென்ட் மற்றும் பேமெண்ட் நிலையைக் கேளுங்கள், அல்லது புகார் பதிவு செய்யுங்கள்.",
+    hi: "वेटमेंट और पेमेंट की स्थिति सुनें, या शिकायत दर्ज करें।",
+    en: "Hear your weighment and payment status, or raise a complaint."
+  },
 
   /* ---------- greeting ---------- */
   greeting: {
@@ -240,6 +270,51 @@ const strings = {
     hi: "अभी {total} लॉट हैं: {lots}।",
     en: "Current {total} lots: {lots}."
   },
+  understoodPrefix: {
+    ta: "நான் புரிந்துகொண்டது",
+    hi: "मैंने समझा",
+    en: "I understood"
+  },
+  searchSingleMatch: {
+    ta: "லாட் {lot}, {commodity}, {bags} மூட்டை கிடைத்தது. இது உங்கள் லாட் தானா?",
+    hi: "लॉट {lot}, {commodity}, {bags} बोरी मिला है। क्या यह आपका लॉट है?",
+    en: "I found Lot {lot}, {commodity}, {bags} bags. Is this your lot?"
+  },
+  searchMatchItem: {
+    ta: "லாட் {lot} ({commodity}, {bags} மூட்டை)",
+    hi: "लॉट {lot} ({commodity}, {bags} बोरी)",
+    en: "Lot {lot} ({commodity}, {bags} bags)"
+  },
+  searchMultiMatch: {
+    ta: "{count} லாட்கள் பொருந்துகின்றன: {summaries} இதில் எது உங்கள் லாட்?",
+    hi: "{count} लॉट मेल खाते हैं: {summaries} इनमें से कौन सा आपका लॉट है?",
+    en: "{count} lots match: {summaries} Which one is yours?"
+  },
+  searchManyMatch: {
+    ta: "{count} லாட்கள் பொருந்துகின்றன. எத்தனை மூட்டை, அல்லது உங்கள் லாட் எண் என்ன?",
+    hi: "{count} लॉट मेल खाते हैं। कितनी बोरी हैं, या आपका लॉट नंबर क्या है?",
+    en: "{count} lots match. How many bags, or what is your lot number?"
+  },
+  noLotNumberReply: {
+    ta: "பரவாயில்லை. உங்கள் பயிரையும் எத்தனை மூட்டை என்பதையும் சொல்லுங்கள், உதாரணம் '18 மூட்டை மஞ்சள்'.",
+    hi: "कोई बात नहीं। अपनी फसल और कितनी बोरी हैं यह बताएं, जैसे '18 बोरी हल्दी'।",
+    en: "No problem. Tell me your crop and how many bags, for example '18 bags of turmeric'."
+  },
+  intentNoLotNumber: {
+    ta: "லாட் எண் தெரியவில்லை",
+    hi: "लॉट नंबर नहीं पता",
+    en: "no lot number"
+  },
+  searchNoMatch: {
+    ta: "பொருந்தும் லாட் எதுவும் கிடைக்கவில்லை. கீபேடில் லாட் எண் உள்ளிடுங்கள் அல்லது கிளார்க்கை அழையுங்கள்.",
+    hi: "कोई मेल खाने वाला लॉट नहीं मिला। कीपैड पर लॉट नंबर दर्ज करें या क्लर्क को कॉल करें।",
+    en: "No matching lot was found. Please enter your lot number on the keypad or call the clerk."
+  },
+  countFilteredSummary: {
+    ta: "{count} பொருந்தும் லாட்கள் உள்ளன.",
+    hi: "{count} मेल खाने वाले लॉट हैं।",
+    en: "{count} matching lots found."
+  },
 
   /* ---------- parsed pills ---------- */
   lotLabel: {
@@ -357,6 +432,31 @@ const strings = {
     ta: "இது எடை, விலை, அல்லது பேமெண்ட் பற்றியதா?",
     hi: "क्या यह वजन, भाव या पेमेंट के बारे में है?",
     en: "Is it about weight, rate or payment?"
+  },
+  disputeAskLot: {
+    ta: "சரி. எந்த லாட் எண் பற்றிய புகார்?",
+    hi: "ठीक है। यह किस लॉट नंबर के बारे में है?",
+    en: "Sure. Which lot number is it about?"
+  },
+  disputeReadback: {
+    ta: "லாட் {lot} மீது {category} புகார். இது சரியா?",
+    hi: "लॉट {lot} के लिए {category} शिकायत। क्या यह सही है?",
+    en: "Complaint about {category} for Lot {lot}. Correct?"
+  },
+  noLotFindPrompt: {
+    ta: "பரவாயில்லை. உங்கள் பயிரையும் எத்தனை மூட்டை என்பதையும் சொல்லுங்கள், உதாரணம் '20 மூட்டை சோளம்'.",
+    hi: "कोई बात नहीं। अपनी फसल और कितनी बोरी हैं यह बताएं, जैसे '20 बोरी मक्का'।",
+    en: "No problem. Tell me your crop and how many bags, for example '20 bags of maize'."
+  },
+  cantFindCallClerk: {
+    ta: "என்னால் கண்டுபிடிக்க முடியவில்லை. தயவுசெய்து கிளார்க்கை அழைக்கவும்.",
+    hi: "मुझे नहीं मिल रहा है। कृपया क्लर्क को कॉल करें।",
+    en: "I can't find it. Please call the clerk."
+  },
+  cancelledFlow: {
+    ta: "சரி, ரத்து செய்யப்பட்டது. உங்களுக்கு என்ன உதவி வேண்டும்?",
+    hi: "ठीक है, रद्द कर दिया गया। मैं आपकी क्या मदद कर सकता हूँ?",
+    en: "Okay, cancelled. How can I help you?"
   },
   disputeWeight: {
     ta: "எடை",
@@ -592,14 +692,63 @@ const strings = {
     en: "Pending"
   },
   statusSentence: {
-    ta: "லாட் {lot} ({bags} மூட்டை {commodity}): வெயிட்மென்ட் {weighment}, பேமெண்ட் {payment}{date}{note}.",
-    hi: "लॉट {lot} ({bags} बोरी {commodity}): वेटमेंट {weighment}, पेमेंट {payment}{date}{note}.",
-    en: "Lot {lot} ({bags} bags {commodity}): weighment is {weighment} and payment is {payment}{date}{note}."
+    ta: "லாட் {lot} ({bags} மூட்டை {commodity}): வெயிட்மென்ட் {weighment}, பேமெண்ட் {payment}{date}.",
+    hi: "लॉट {lot} ({bags} बोरी {commodity}): वेटमेंट {weighment}, पेमेंट {payment}{date}.",
+    en: "Lot {lot} ({bags} bags {commodity}): weighment is {weighment} and payment is {payment}{date}."
+  },
+  clerkNoteLabel: {
+    ta: "கிளார்க் குறிப்பு:",
+    hi: "क्लर्क नोट:",
+    en: "Clerk note:"
+  },
+  hearClerkNote: {
+    ta: "கிளார்க் குறிப்பைக் கேள்",
+    hi: "क्लर्क नोट सुनें",
+    en: "Hear clerk note"
   },
   statusExpectedDate: {
     ta: ", எதிர்பார்க்கப்படும் தேதி {date}",
     hi: ", संभावित तारीख {date}",
     en: ", expected payment on {date}"
+  },
+  statusExpectedRelative: {
+    ta: ", எதிர்பார்க்கப்படும் தேதி {when}",
+    hi: ", संभावित तारीख {when}",
+    en: ", expected payment {when}"
+  },
+  statusWasExpectedDate: {
+    ta: ", {date} அன்று எதிர்பார்க்கப்பட்டது",
+    hi: ", {date} को संभावित था",
+    en: ", was expected on {date}"
+  },
+  dateToday: {
+    ta: "இன்று",
+    hi: "आज",
+    en: "today"
+  },
+  dateTomorrow: {
+    ta: "நாளை",
+    hi: "कल",
+    en: "tomorrow"
+  },
+  dateYesterday: {
+    ta: "நேற்று",
+    hi: "कल (बीता)",
+    en: "yesterday"
+  },
+  months: {
+    ta: [
+      "ஜனவரி", "பிப்ரவரி", "மார்ச்", "ஏப்ரல்", "மே", "ஜூன்",
+      "ஜூலை", "ஆகஸ்ட்", "செப்டம்பர்", "அக்டோபர்", "நவம்பர்", "டிசம்பர்"
+    ],
+    hi: [
+      "जनवरी", "फ़रवरी", "मार्च", "अप्रैल", "मई", "जून",
+      "जुलाई", "अगस्त", "सितंबर", "अक्टूबर", "नवंबर", "दिसंबर"
+    ],
+    en: [
+      "January", "February", "March", "April", "May", "June",
+      "July", "August", "September", "October", "November", "December"
+    ]
   },
 
   /* ---------- ticket update text ---------- */

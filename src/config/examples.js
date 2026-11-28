@@ -14,7 +14,8 @@ export const INTENTS = [
   "dispute",
   "repeat",
   "slower",
-  "switch_language"
+  "switch_language",
+  "no_lot_number"
 ];
 
 export const BASE_EXAMPLES = {
@@ -58,6 +59,10 @@ export const BASE_EXAMPLES = {
     "open lot 31 record",
     "show lot 58",
     "check lot 64",
+    "which lot has turmeric",
+    "which slot has turmeric",
+    "I want to know which lot has turmeric in it",
+    "which lot has 15 bags of turmeric",
     // Tamil
     "லாட் 42 தேடு",
     "லாட் 17 விவரம் காட்டு",
@@ -88,6 +93,7 @@ export const BASE_EXAMPLES = {
     "total bags count",
     "how many pending lots",
     "bag count for lot 23",
+    "how many groundnut lots",
     // Tamil
     "லாட் 42 இல் எத்தனை மூட்டை",
     "மொத்தம் எத்தனை லாட் உள்ளது",
@@ -148,6 +154,17 @@ export const BASE_EXAMPLES = {
     "weight mismatch in lot 58",
     "there is a problem with lot 31",
     "shortage in weight for lot 42",
+    "i want to raise a complaint",
+    "i have a problem",
+    "complaint",
+    "dispute",
+    "my weight is wrong",
+    "raise a complaint",
+    "புகார் பதிவு செய்",
+    "எனக்கு ஒரு பிரச்சனை",
+    "मुझे शिकायत दर्ज करनी है",
+    "मेरा वजन गलत है",
+    "शिकायत",
     // Tamil
     "லாட் 5 எடை தவறு",
     "லாட் 42 புகார் பதிவு செய்",
@@ -257,6 +274,34 @@ export const BASE_EXAMPLES = {
     // Code-mixed
     "tamil mein switch karo",
     "language change பண்ணு"
+  ],
+
+  no_lot_number: [
+    // English
+    "i don't know lot number",
+    "i don't know the lot number",
+    "i forgot my lot number",
+    "no lot number",
+    "i do not have my lot number",
+    "without lot number",
+    "forgot lot number",
+    // Tamil
+    "லாட் எண் தெரியாது",
+    "லாட் நம்பர் தெரியாது",
+    "என் லாட் எண் மறந்துவிட்டது",
+    "லாட் எண் இல்லை",
+    "லாட் நம்பர் நினைவில் இல்லை",
+    "லாட் எண் தெரியவில்லை",
+    // Hindi
+    "लॉट नंबर नहीं पता",
+    "मुझे लॉट नंबर नहीं पता",
+    "मैं लॉट नंबर भूल गया",
+    "लॉट नंबर याद नहीं है",
+    "बिना लॉट नंबर के",
+    "लॉट नंबर नहीं है",
+    // Code-mixed
+    "lot number theriyathu",
+    "lot number nahi pata"
   ]
 };
 

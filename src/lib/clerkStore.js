@@ -80,7 +80,8 @@ export function resolveTicket(ticketId, clerkReply = "") {
       return {
         ...t,
         status: "Resolved",
-        clerkReply: clerkReply.trim()
+        clerkReply: clerkReply.trim(),
+        resolvedAt: formatNow()
       };
     }
     return t;
@@ -89,6 +90,30 @@ export function resolveTicket(ticketId, clerkReply = "") {
   localStorage.setItem(TICKETS_STORAGE_KEY, JSON.stringify(tickets));
   notifyStoreChanged();
   return tickets;
+}
+
+export function reopenTicket(ticketId) {
+  const tickets = getTickets().map((t) => {
+    if (t.id === ticketId) {
+      return {
+        ...t,
+        status: "Open",
+        resolvedAt: ""
+      };
+    }
+    return t;
+  });
+
+  localStorage.setItem(TICKETS_STORAGE_KEY, JSON.stringify(tickets));
+  notifyStoreChanged();
+  return tickets;
+}
+
+export function filterTickets(tickets, statusFilter = "All") {
+  const list = tickets || [];
+  if (statusFilter === "Open") return list.filter((t) => t.status === "Open");
+  if (statusFilter === "Resolved") return list.filter((t) => t.status === "Resolved");
+  return list;
 }
 
 export function getQueryLogs() {

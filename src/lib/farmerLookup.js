@@ -47,3 +47,46 @@ export function evaluateFarmerQuery(extracted, lot) {
 
   return { status: "FOUND", lot };
 }
+
+/**
+ * Read-only search over stored lots using extracted slot filters
+ * (commodity, bags, weighmentStatus, paymentStatus) when lotNumber is absent.
+ */
+export function searchLotsByFilters(slots, allLots) {
+  if (!slots) return { mode: "none", filters: {}, matches: [] };
+
+  const filters = {};
+  if (slots.commodity) filters.commodity = slots.commodity;
+  if (slots.bags !== null && slots.bags !== undefined) filters.bags = Number(slots.bags);
+
+  if (slots.statusWord === "paid") {
+    filters.paymentStatus = "Paid";
+  } else if (slots.statusWord === "done") {
+    filters.weighmentStatus = "Done";
+  } else if (slots.statusWord === "pending") {
+    if (slots.issueType === "payment_status") filters.paymentStatus = "Pending";
+    else if (slots.issueType === "weighment_pending") filters.weighmentStatus = "Pending";
+    else filters.anyPending = true;
+  }
+
+  if (Object.keys(filters).length === 0) {
+    return { mode: "none", filters: {}, matches: [] };
+  }
+
+  const matches = (allLots || []).filter((lot) => {
+    if (filters.commodity && lot.commodity !== filters.commodity) return false;
+    if (filters.bags !== undefined && Number(lot.bags) !== filters.bags) return false;
+    if (filters.weighmentStatus && lot.weighmentStatus !== filters.weighmentStatus) return false;
+    if (filters.paymentStatus && lot.paymentStatus !== filters.paymentStatus) return false;
+    if (
+      filters.anyPending &&
+      lot.weighmentStatus !== "Pending" &&
+      lot.paymentStatus !== "Pending"
+    ) {
+      return false;
+    }
+    return true;
+  });
+
+  return { mode: "search", filters, matches };
+}

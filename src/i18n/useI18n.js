@@ -78,14 +78,21 @@ const I18nContext = createContext(null);
 export function I18nProvider({ children }) {
   const [lang, setLangState] = useState(readPersistedLang);
 
-  const setLang = useCallback((next) => {
-    setLangState(next);
-    try {
-      localStorage.setItem(STORAGE_KEY, next);
-    } catch {
-      // ignore
-    }
-  }, []);
+  const setLang = useCallback(
+    (next) => {
+      if (next === lang) return;
+      setLangState(next);
+      try {
+        localStorage.setItem(STORAGE_KEY, next);
+      } catch {
+        // ignore
+      }
+      if (typeof window !== "undefined" && window.location && typeof window.location.reload === "function") {
+        window.location.reload();
+      }
+    },
+    [lang]
+  );
 
   const langShort = useMemo(() => toShort(lang), [lang]);
 

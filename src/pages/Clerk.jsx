@@ -11,6 +11,7 @@ import {
   listLots as getLots,
   getQueryLogs,
   getTickets,
+  reopenTicket,
   resetData as resetSampleData,
   resolveTicket,
   saveLot
@@ -36,6 +37,7 @@ export default function Clerk() {
     return raw > Date.now() ? Math.ceil((raw - Date.now()) / 1000) : 0;
   });
   const [activeTab, setActiveTab] = useState("lots");
+  const [ticketFilter, setTicketFilter] = useState("All");
   const [lots, setLots] = useState([]);
   const [tickets, setTickets] = useState([]);
   const [queryLogs, setQueryLogs] = useState([]);
@@ -143,7 +145,13 @@ export default function Clerk() {
 
   const handleResolveTicket = (ticketId, reply) => {
     resolveTicket(ticketId, reply);
-    setStatusMessage(`Ticket ${ticketId} marked Resolved.`);
+    setStatusMessage(`Saved — Ticket ${ticketId} marked Resolved.`);
+    refreshData();
+  };
+
+  const handleReopenTicket = (ticketId) => {
+    reopenTicket(ticketId);
+    setStatusMessage(`Saved — Ticket ${ticketId} reopened.`);
     refreshData();
   };
 
@@ -223,12 +231,19 @@ export default function Clerk() {
                   {lots.filter((l) => l.paymentStatus !== "Paid").length}
                 </div>
               </div>
-              <div className="kpi-card">
+              <button
+                type="button"
+                className={`kpi-card kpi-card-btn ${activeTab === "tickets" && ticketFilter === "Open" ? "kpi-card-active" : ""}`}
+                onClick={() => {
+                  setActiveTab("tickets");
+                  setTicketFilter("Open");
+                }}
+              >
                 <div className="kpi-label">Open Tickets</div>
                 <div className="kpi-value kpi-red">
                   {tickets.filter((t) => t.status === "Open").length}
                 </div>
-              </div>
+              </button>
             </section>
 
             <div className="tab-bar">
@@ -385,8 +400,42 @@ export default function Clerk() {
 
             {activeTab === "tickets" && (
               <section className="card">
-                <div className="card-label">Farmer Tickets</div>
-                <TicketTable tickets={tickets} onResolve={handleResolveTicket} />
+                <div className="lots-header">
+                  <div className="card-label" style={{ marginBottom: 0 }}>
+                    Farmer Tickets — Showing: {ticketFilter}
+                  </div>
+                  <div className="filter-pills" role="group" aria-label="Filter tickets by status">
+                    {[
+                      { key: "All", label: `All (${tickets.length})` },
+                      {
+                        key: "Open",
+                        label: `Open (${tickets.filter((t) => t.status === "Open").length})`
+                      },
+                      {
+                        key: "Resolved",
+                        label: `Resolved (${tickets.filter((t) => t.status === "Resolved").length})`
+                      }
+                    ].map((opt) => (
+                      <button
+                        key={opt.key}
+                        type="button"
+                        aria-pressed={ticketFilter === opt.key}
+                        className={`btn ${ticketFilter === opt.key ? "btn-primary" : ""}`}
+                        onClick={() => setTicketFilter(opt.key)}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <TicketTable
+                  tickets={tickets}
+                  lots={lots}
+                  statusFilter={ticketFilter}
+                  onFilterStatus={(status) => setTicketFilter(status)}
+                  onResolve={handleResolveTicket}
+                  onReopen={handleReopenTicket}
+                />
               </section>
             )}
 

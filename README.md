@@ -84,9 +84,11 @@ Measured on 64 labelled queries in [tests/queries.test.js](tests/queries.test.js
 - **A5:** Ask for an unknown lot (e.g. `"lot 999"`), confirm **Yes**, and verify the not-found reply and **Call Clerk** button appear.
 - **A6:** Trigger two 5-second speech timeouts to verify the keypad and **Call Clerk** appear; say **No** at confirmation to verify nothing is saved to `localStorage` and only the selected wrong field is re-asked.
 
-## Known Limits
+## Known Limits & Browser / Voice Requirements
 
+- **Supported browsers:** Works best in **Google Chrome** or **Microsoft Edge** (desktop and Android) where `SpeechRecognition` and `speechSynthesis` are supported. Other browsers (Firefox, Safari, or restricted webviews) automatically fall back to the on-screen **keypad**, **text input**, and **Yes/No buttons**.
+- **Languages & local voices:** Supports **Tamil (`ta-IN`)**, **Hindi (`hi-IN`)**, and **English (`en-IN`)**. Spoken Tamil/Hindi output requires the corresponding OS/browser TTS voice; if missing, MandiVaani shows a dismissible notice and speaks using the closest English voice.
+- **Chrome speech requires internet:** `SpeechRecognition` in Chrome/Chromium sends audio to cloud speech servers and generally requires internet access; offline/unparsed fallback uses the keypad and text box.
 - **Simulated mandi data:** Lot records are sample data seeded into browser `localStorage`, not connected to a live mandi ERP.
 - **Single-browser `localStorage`:** Cross-tab sync via the `storage` event works across tabs of the same browser profile and origin, not across separate devices.
-- **Client-side PIN:** The `/clerk` PIN (`1234`) is a simple client-side demo gate, not real authentication or security.
-- **Chrome speech requires internet:** `SpeechRecognition` in Chrome/Chromium sends audio to cloud speech servers and generally requires internet access; unsupported browsers fall back to the keypad, text input, and Yes/No buttons.
+- **Client-side PIN:** The `/clerk` PIN (`1234`) is a simple client-side prototype gate, not real authentication or security; real login is planned for the full version.

@@ -111,7 +111,9 @@ export function useSpeech(lang) {
 
       utterance.onend = finishOnce;
       utterance.onerror = (e) => {
-        if (e && e.error) setErrorCode(e.error);
+        if (e && e.error && e.error !== "interrupted" && e.error !== "canceled") {
+          setErrorCode(e.error);
+        }
         finishOnce();
       };
 
@@ -207,6 +209,9 @@ export function useSpeech(lang) {
         clearTimeout(timeoutRef.current);
         setIsListening(false);
         const code = event.error || "network";
+        if (code === "aborted") {
+          return;
+        }
         setErrorCode(code);
         onFailure(code);
       };
