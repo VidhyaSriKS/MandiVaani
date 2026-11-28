@@ -1,4 +1,6 @@
 import { WORDS_CONFIG } from "../config/words.js";
+import { fuzzyFindInMap } from "./fuzzy.js";
+import { normalizeText, unifyUnicode } from "./normalize.js";
 
 function escapeRegex(str) {
   return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -19,7 +21,7 @@ function textMatchesKeyword(lowerText, keyword) {
 export function wordsToNumber(phrase, fromEnd = false) {
   if (!phrase) return null;
 
-  const normalized = phrase.toLowerCase().replace(/[-,.:#]/g, " ");
+  const normalized = unifyUnicode(phrase).replace(/[-,.:#]/g, " ");
   const tokens = normalized.split(/\s+/).filter(Boolean);
   const wordMap = WORDS_CONFIG.numberWords;
 
@@ -92,13 +94,8 @@ function extractLotNumber(text) {
 }
 
 function extractCommodity(text) {
-  const lower = text.toLowerCase();
-  for (const [canonical, synonyms] of Object.entries(WORDS_CONFIG.commoditySynonyms)) {
-    if (synonyms.some((word) => textMatchesKeyword(lower, word))) {
-      return canonical;
-    }
-  }
-  return null;
+  const normalized = normalizeText(text, { mapTransliterations: false });
+  return fuzzyFindInMap(normalized, WORDS_CONFIG.commoditySynonyms);
 }
 
 function extractBags(text) {
@@ -123,7 +120,14 @@ function extractBags(text) {
 }
 
 function extractIssueType(text) {
-  const lower = text.toLowerCase();
+  const normalized = normalizeText(text, { mapTransliterations: true });
+  for (const entry of WORDS_CONFIG.issueKeywords) {
+    if (entry.keywords.some((kw) => textMatchesKeyword(normalized, kw))) {
+      return entry.type;
+    }
+  }
+  // Also check raw lowercased text for multi-script keywords
+  const lower = unifyUnicode(text);
   for (const entry of WORDS_CONFIG.issueKeywords) {
     if (entry.keywords.some((kw) => textMatchesKeyword(lower, kw))) {
       return entry.type;
@@ -141,11 +145,24 @@ export function getIssueLabel(issueType) {
  * Pure parser returning { lotNumber, commodity, bags, issueType } from any utterance.
  */
 export function parseUtterance(sentence) {
-  const text = (sentence || "").trim();
+  const text = unifyUnicode((sentence || "").trim());
   return {
     lotNumber: extractLotNumber(text),
     commodity: extractCommodity(text),
     bags: extractBags(text),
     issueType: extractIssueType(text)
+  };
+}
+
+/**
+ * Extended slot extractor returning core slots plus statusWord and dateWord.
+ */
+export function extractSlots(sentence) {
+  const core = parseUtterance(sentence);
+  const normalized = normalizeText(sentence, { mapTransliterations: true });
+  return {
+    ...core,
+    statusWord: fuzzyFindInMap(normalized, WORDS_CONFIG.statusWords || {}),
+    dateWord: fuzzyFindInMap(normalized, WORDS_CONFIG.dateWords || {})
   };
 }

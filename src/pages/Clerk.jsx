@@ -2,11 +2,14 @@ import React, { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import LotForm from "../components/LotForm.jsx";
 import TicketTable from "../components/TicketTable.jsx";
+import { INTENTS } from "../config/examples.js";
 import { bootstrapSampleLots } from "../lib/bootstrap.js";
 import {
   STORE_EVENT,
+  attachQueryToIntent,
   getLot,
   listLots as getLots,
+  getQueryLogs,
   getTickets,
   resetData as resetSampleData,
   resolveTicket,
@@ -35,6 +38,8 @@ export default function Clerk() {
   const [activeTab, setActiveTab] = useState("lots");
   const [lots, setLots] = useState([]);
   const [tickets, setTickets] = useState([]);
+  const [queryLogs, setQueryLogs] = useState([]);
+  const [logIntents, setLogIntents] = useState({});
   const [editingLot, setEditingLot] = useState(null);
   const [lotFormError, setLotFormError] = useState("");
   const [lotSearch, setLotSearch] = useState("");
@@ -44,6 +49,7 @@ export default function Clerk() {
   const refreshData = () => {
     setLots(getLots());
     setTickets(getTickets());
+    setQueryLogs(getQueryLogs());
   };
 
   useEffect(() => {
@@ -246,6 +252,15 @@ export default function Clerk() {
                   Tickets ({tickets.filter((t) => t.status === "Open").length} open /{" "}
                   {tickets.length})
                 </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === "queries"}
+                  className={`btn btn-tall ${activeTab === "queries" ? "btn-primary" : ""}`}
+                  onClick={() => setActiveTab("queries")}
+                >
+                  Queries ({queryLogs.filter((q) => !q.attachedIntent).length})
+                </button>
               </div>
               {statusMessage && <span className="clerk-flash">{statusMessage}</span>}
             </div>
@@ -372,6 +387,81 @@ export default function Clerk() {
               <section className="card">
                 <div className="card-label">Farmer Tickets</div>
                 <TicketTable tickets={tickets} onResolve={handleResolveTicket} />
+              </section>
+            )}
+
+            {activeTab === "queries" && (
+              <section className="card">
+                <div className="card-label">Low-Confidence &amp; Failed Queries (Learning Loop)</div>
+                {queryLogs.length === 0 ? (
+                  <p className="empty-state">No low-confidence queries logged yet.</p>
+                ) : (
+                  <div className="table-wrap">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Time</th>
+                          <th>Query</th>
+                          <th>Predicted</th>
+                          <th>Confidence</th>
+                          <th>Attach to Intent</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {queryLogs.map((q) => {
+                          const selected = logIntents[q.id] || q.attachedIntent || q.predictedIntent || "status";
+                          return (
+                            <tr key={q.id}>
+                              <td>{q.createdAt}</td>
+                              <td>{q.text}</td>
+                              <td>{q.predictedIntent}</td>
+                              <td>{q.confidence.toFixed(2)}</td>
+                              <td>
+                                {q.attachedIntent ? (
+                                  <span className="badge badge-resolved">
+                                    Attached: {q.attachedIntent}
+                                  </span>
+                                ) : (
+                                  <div className="reply-inline">
+                                    <select
+                                      value={selected}
+                                      onChange={(e) =>
+                                        setLogIntents((prev) => ({
+                                          ...prev,
+                                          [q.id]: e.target.value
+                                        }))
+                                      }
+                                      aria-label={`Intent for ${q.text}`}
+                                    >
+                                      {INTENTS.map((intentName) => (
+                                        <option key={intentName} value={intentName}>
+                                          {intentName}
+                                        </option>
+                                      ))}
+                                    </select>
+                                    <button
+                                      type="button"
+                                      className="btn btn-primary"
+                                      onClick={() => {
+                                        attachQueryToIntent(q.id, selected);
+                                        setStatusMessage(
+                                          `Attached query to "${selected}" for offline matcher.`
+                                        );
+                                        refreshData();
+                                      }}
+                                    >
+                                      Attach
+                                    </button>
+                                  </div>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
               </section>
             )}
 

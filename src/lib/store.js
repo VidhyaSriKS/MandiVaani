@@ -10,6 +10,7 @@ export const LOTS_STORAGE_KEY = "mandivaani_lots";
 export const TICKETS_STORAGE_KEY = "mandivaani_tickets";
 export const DISPUTE_COUNTER_KEY = "mandivaani_dispute_counter";
 export const QUERY_COUNTER_KEY = "mandivaani_query_counter";
+export const QUERY_LOGS_KEY = "mandivaani_query_logs";
 export const STORE_EVENT = "mandivaani:store";
 
 export function notifyStoreChanged() {
@@ -88,4 +89,39 @@ export function createTicket({
   localStorage.setItem(TICKETS_STORAGE_KEY, JSON.stringify(tickets));
   notifyStoreChanged();
   return ticket;
+}
+
+/**
+ * Log low-confidence or failed farmer queries locally for clerk review.
+ * Never touches mandivaani_lots.
+ */
+export function logLowConfidenceQuery({ text, predictedIntent, confidence }) {
+  const clean = String(text || "").trim();
+  if (!clean) return null;
+
+  let logs = [];
+  try {
+    const raw = localStorage.getItem(QUERY_LOGS_KEY);
+    logs = raw ? JSON.parse(raw) : [];
+  } catch {
+    logs = [];
+  }
+
+  // Avoid duplicate consecutive/identical entries
+  const existing = logs.find((item) => item.text.toLowerCase() === clean.toLowerCase());
+  if (existing) return existing;
+
+  const entry = {
+    id: `QL-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+    text: clean,
+    predictedIntent: predictedIntent || "status",
+    confidence: Number(confidence || 0),
+    attachedIntent: null,
+    createdAt: new Date().toLocaleString("en-IN")
+  };
+
+  logs.unshift(entry);
+  localStorage.setItem(QUERY_LOGS_KEY, JSON.stringify(logs.slice(0, 100)));
+  notifyStoreChanged();
+  return entry;
 }

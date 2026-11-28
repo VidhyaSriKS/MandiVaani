@@ -7,14 +7,18 @@ import ConfirmCard from "../components/ConfirmCard.jsx";
 import StatusCard from "../components/StatusCard.jsx";
 import Keypad from "../components/Keypad.jsx";
 import { useSpeech } from "../hooks/useSpeech.js";
+import { isEmbeddingIntentEnabled } from "../config/featureFlags.js";
+import { classifyWithFallback, initEmbeddingClassifier } from "../lib/embeddingIntent.js";
 import { evaluateFarmerQuery } from "../lib/farmerLookup.js";
-import { parseUtterance, wordsToNumber } from "../lib/parseUtterance.js";
+import { parseUtterance } from "../lib/parseUtterance.js";
 import { buildStatusSentence, buildTicketUpdateText } from "../lib/statusText.js";
 import {
   STORE_EVENT,
   createTicket,
   getLot,
-  getTicketsForLot
+  getTicketsForLot,
+  listLots,
+  logLowConfidenceQuery
 } from "../lib/store.js";
 
 /* ============================================================================
@@ -51,6 +55,9 @@ export default function Farmer() {
     issueType: null
   });
   const [mismatchContext, setMismatchContext] = useState(null);
+  const [pendingIntent, setPendingIntent] = useState(null);
+  const [intentSource, setIntentSource] = useState("rules");
+  const [modelProgress, setModelProgress] = useState(null);
   const [transcript, setTranscript] = useState("");
   const [replyText, setReplyText] = useState("");
   const [statusInfo, setStatusInfo] = useState(null);
@@ -74,6 +81,20 @@ export default function Farmer() {
       window.removeEventListener("storage", handleSync);
       window.removeEventListener(STORE_EVENT, handleSync);
     };
+  }, []);
+
+  // Lazily load optional on-device embedding model AFTER main screen mounts
+  useEffect(() => {
+    if (!isEmbeddingIntentEnabled()) return undefined;
+    setModelProgress(0);
+    return initEmbeddingClassifier({
+      onProgress: (pct) => setModelProgress(pct),
+      onReady: () => setModelProgress(null),
+      onFallback: () => {
+        setModelProgress(null);
+        setIntentSource("rules");
+      }
+    });
   }, []);
 
   /* ---------- Speech helper: show + speak ---------- */
@@ -346,9 +367,125 @@ export default function Farmer() {
     );
   };
 
+  /* ---------- Intent label lookup ---------- */
+  const getIntentLabel = (intent) => {
+    const map = {
+      status: t("intentStatus"),
+      find: t("intentFind"),
+      count: t("intentCount"),
+      list: t("intentList"),
+      dispute: t("intentDispute"),
+      repeat: t("intentRepeat"),
+      slower: t("intentSlower"),
+      switch_language: t("intentSwitchLanguage")
+    };
+    return map[intent] || t("intentStatus");
+  };
+
+  /* ---------- Execute a confirmed/high-confidence intent ---------- */
+  const executeIntent = (intent, extracted, rawText) => {
+    if (intent === "repeat") {
+      setStep("IDLE");
+      speech.replay();
+      return;
+    }
+
+    if (intent === "slower") {
+      setStep("IDLE");
+      speech.setSlowSpeech(true);
+      say(t("slowSpeechEnabled"), "Slow speech is now on.");
+      return;
+    }
+
+    if (intent === "switch_language") {
+      setStep("IDLE");
+      const lower = String(rawText || "").toLowerCase();
+      let next = lang === "ta-IN" ? "hi-IN" : lang === "hi-IN" ? "en-IN" : "ta-IN";
+      if (/tamil|தமிழ்|तमिल/i.test(lower)) next = "ta-IN";
+      else if (/hindi|हिंदी|இந்தி/i.test(lower)) next = "hi-IN";
+      else if (/english|ஆங்கிலம்|अंग्रेज़ी/i.test(lower)) next = "en-IN";
+      setLang(next);
+      setBannerDismissed(false);
+      return;
+    }
+
+    if (intent === "count" && !extracted.lotNumber) {
+      const lots = listLots();
+      const pending = lots.filter(
+        (l) => l.weighmentStatus !== "Done" || l.paymentStatus !== "Paid"
+      ).length;
+      setStep("IDLE");
+      say(
+        t("countSummary", { total: lots.length, pending }),
+        `There are ${lots.length} lots in total, with ${pending} pending.`
+      );
+      return;
+    }
+
+    if (intent === "list" && !extracted.lotNumber) {
+      const lots = listLots();
+      const preview = lots
+        .slice(0, 6)
+        .map((l) => l.lotNumber)
+        .join(", ");
+      setStep("IDLE");
+      say(
+        t("listSummary", { total: lots.length, lots: preview || "-" }),
+        `Current ${lots.length} lots: ${preview || "-"}.`
+      );
+      return;
+    }
+
+    if (!extracted.lotNumber) {
+      setStep("IDLE");
+      say(
+        t("slotFillPrompt"),
+        "Please tell me your lot number, or your crop and bags."
+      );
+      return;
+    }
+
+    const withIssue =
+      intent === "dispute" && extracted.issueType !== "dispute"
+        ? { ...extracted, issueType: "dispute" }
+        : extracted;
+
+    handleLookupByLot(withIssue);
+  };
+
   /* ---------- Process transcript from speech or text ---------- */
-  const processTranscript = (text) => {
+  const processTranscript = async (text) => {
     setTranscript(text);
+
+    if (step === "CONFIRM_INTENT" && pendingIntent) {
+      if (isYes(text)) {
+        const { intent, extracted, text: origText } = pendingIntent;
+        setPendingIntent(null);
+        setFailureCount(0);
+        executeIntent(intent, extracted, origText);
+      } else if (isNo(text)) {
+        setPendingIntent(null);
+        setStep("IDLE");
+        const nextFail = failureCount + 1;
+        setFailureCount(nextFail);
+        if (nextFail >= 2) {
+          setShowKeypad(true);
+          setShowCallClerk(true);
+          say(
+            t("speechFailedKeypad"),
+            "Sorry, I didn't catch that. Please enter your lot number on the keypad or call the clerk."
+          );
+        } else {
+          say(
+            t("slotFillPrompt"),
+            "Please tell me your lot number, or your crop and bags."
+          );
+        }
+      } else {
+        say(t("sayYesOrNo"), "Please say yes or no, or tap Yes or No.");
+      }
+      return;
+    }
 
     if (step === "CONFIRM_MISMATCH") {
       if (isYes(text)) {
@@ -394,24 +531,47 @@ export default function Farmer() {
       return;
     }
 
-    // Default: parse a fresh query; only ask follow-up when lot number is missing
+    // Offline NLU: extract slots via rules/fuzzy; classify intent via optional model or rules fallback
     const extracted = parseUtterance(text);
-    if (!extracted.lotNumber) {
-      const plain = wordsToNumber(text, false);
-      if (plain !== null && text.split(/\s+/).length <= 3) {
-        extracted.lotNumber = String(plain);
-      }
+    const { intent, confidence, source } = await classifyWithFallback(text);
+    setIntentSource(source);
+
+    if (confidence >= 0.75) {
+      setFailureCount(0);
+      executeIntent(intent, extracted, text);
+      return;
     }
 
-    if (!extracted.lotNumber) {
+    if (confidence >= 0.45) {
+      logLowConfidenceQuery({ text, predictedIntent: intent, confidence });
+      setPendingIntent({ intent, extracted, text });
+      setParsed(extracted);
+      setStep("CONFIRM_INTENT");
+      const intentLabel = getIntentLabel(intent);
       say(
-        t("noLotHeard"),
-        "I could not hear a lot number. Please say your lot number, for example Lot 42."
+        t("didYouMean", { intent: intentLabel }),
+        `Did you mean: ${intentLabel}?`
       );
       return;
     }
 
-    handleLookupByLot(extracted);
+    // Below 0.45: log failure, ask one short slot-filling question; after 2 failures show keypad + Call clerk
+    logLowConfidenceQuery({ text, predictedIntent: intent, confidence });
+    const nextFail = failureCount + 1;
+    setFailureCount(nextFail);
+    if (nextFail >= 2) {
+      setShowKeypad(true);
+      setShowCallClerk(true);
+      say(
+        t("speechFailedKeypad"),
+        "Sorry, I didn't catch that. Please enter your lot number on the keypad or call the clerk."
+      );
+    } else {
+      say(
+        t("slotFillPrompt"),
+        "Please tell me your lot number, or your crop and bags."
+      );
+    }
   };
 
   /* ---------- Begin a listen cycle ---------- */
@@ -505,6 +665,7 @@ export default function Farmer() {
       : t("micHintUnavailable");
 
   const currentStage =
+    step === "CONFIRM_INTENT" ||
     step === "CONFIRM_MISMATCH" ||
     step === "MISMATCH_TICKET_OFFER" ||
     step === "DISPUTE_SUBTYPE" ||
@@ -634,6 +795,11 @@ export default function Farmer() {
             </button>
           </div>
 
+          <div className="debug-line" data-testid="intent-source">
+            Intent: {intentSource}
+            {modelProgress !== null ? ` (loading ${modelProgress}%)` : ""}
+          </div>
+
           {speech.errorCode && (
             <div className="debug-line" data-testid="speech-debug">
               Speech debug: {speech.errorCode} (failures: {failureCount})
@@ -686,8 +852,39 @@ export default function Farmer() {
             <ConfirmCard
               step={step}
               parsed={parsed}
-              onYes={handleMismatchYes}
-              onNo={handleMismatchNo}
+              onYes={() => {
+                if (step === "CONFIRM_INTENT" && pendingIntent) {
+                  const { intent, extracted, text: origText } = pendingIntent;
+                  setPendingIntent(null);
+                  setFailureCount(0);
+                  executeIntent(intent, extracted, origText);
+                } else {
+                  handleMismatchYes();
+                }
+              }}
+              onNo={() => {
+                if (step === "CONFIRM_INTENT") {
+                  setPendingIntent(null);
+                  setStep("IDLE");
+                  const nextFail = failureCount + 1;
+                  setFailureCount(nextFail);
+                  if (nextFail >= 2) {
+                    setShowKeypad(true);
+                    setShowCallClerk(true);
+                    say(
+                      t("speechFailedKeypad"),
+                      "Sorry, I didn't catch that. Please enter your lot number on the keypad or call the clerk."
+                    );
+                  } else {
+                    say(
+                      t("slotFillPrompt"),
+                      "Please tell me your lot number, or your crop and bags."
+                    );
+                  }
+                } else {
+                  handleMismatchNo();
+                }
+              }}
               onSelectDisputeType={handleCreateDispute}
               onRaiseQuery={handleRaiseMissingQuery}
               onRaiseMismatchTicket={handleRaiseMismatchTicket}

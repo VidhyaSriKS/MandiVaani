@@ -20,19 +20,21 @@ export default function ConfirmCard({
 
   return (
     <div className="confirm-area">
-      {(step === "CONFIRM" || step === "CONFIRM_MISMATCH") && parsed && (
+      {(step === "CONFIRM" || step === "CONFIRM_MISMATCH" || step === "CONFIRM_INTENT") && (
         <>
-          <div className="parsed-pills" aria-label={t("stepConfirm")}>
-            <span className="parsed-pill">{t("lotLabel", { lot: parsed.lotNumber })}</span>
-            {parsed.commodity && (
-              <span className="parsed-pill">
-                {t(`commodity${parsed.commodity.charAt(0).toUpperCase()}${parsed.commodity.slice(1)}`)}
-              </span>
-            )}
-            {parsed.bags !== null && (
-              <span className="parsed-pill">{t("bagsLabel", { bags: parsed.bags })}</span>
-            )}
-          </div>
+          {parsed && parsed.lotNumber && (
+            <div className="parsed-pills" aria-label={t("stepConfirm")}>
+              <span className="parsed-pill">{t("lotLabel", { lot: parsed.lotNumber })}</span>
+              {parsed.commodity && (
+                <span className="parsed-pill">
+                  {t(`commodity${parsed.commodity.charAt(0).toUpperCase()}${parsed.commodity.slice(1)}`)}
+                </span>
+              )}
+              {parsed.bags !== null && (
+                <span className="parsed-pill">{t("bagsLabel", { bags: parsed.bags })}</span>
+              )}
+            </div>
+          )}
 
           <div className="confirm-stack">
             <button type="button" className="btn btn-yes" onClick={onYes}>

@@ -53,7 +53,27 @@ npm run dev
 npm test
 ```
 
-Runs `node --test src/lib/parseUtterance.test.js src/i18n/strings.test.js` (16 parser assertions across English, Tamil, Hindi, and code-mixed inputs, plus 3 i18n key-parity and completeness checks).
+Runs `node --test src/lib/parseUtterance.test.js src/lib/fuzzy.test.js src/lib/store.test.js src/lib/farmerIntegrity.test.js src/i18n/strings.test.js tests/queries.test.js`.
+
+## Intent Evaluation (Offline TF-IDF Matcher)
+
+Measured on 64 labelled queries in [tests/queries.test.js](tests/queries.test.js) (including unseen phrasings, misspellings, and code-mixed Tamil/Hindi/English queries):
+
+- **Overall:** `64/64` (`100.0%`)
+- **By language:** English `22/22` (`100.0%`), Tamil `21/21` (`100.0%`), Hindi `21/21` (`100.0%`)
+- **By intent:** `status` `10/10`, `find` `9/9`, `count` `9/9`, `list` `9/9`, `dispute` `9/9`, `repeat` `6/6`, `slower` `6/6`, `switch_language` `6/6`
+
+### Tamil and Hindi Support Caveat
+
+- Tested languages: **English (`en`)**, **Tamil (`ta`)**, and **Hindi (`hi`)** across 64 labelled queries (`22 en`, `21 ta`, `21 hi`) with `100.0%` offline rules/TF-IDF accuracy on the evaluation set.
+- Browser speech recognition (`SpeechRecognition`) and local TTS voices depend on the user's device/Chrome installation; when Tamil or Hindi voices are missing or offline, MandiVaani falls back to English TTS or the on-screen keypad/text box.
+
+## Optional On-Device Embedding Classifier
+
+- Controlled by `EMBEDDING_INTENT_ENABLED` in [src/config/featureFlags.js](src/config/featureFlags.js) (default: `false`).
+- **Model:** `Xenova/paraphrase-multilingual-MiniLM-L12-v2` (quantized ONNX `q8`), fetched lazily from Hugging Face Hub via `@huggingface/transformers` inside a background Web Worker ([src/workers/embeddingWorker.js](src/workers/embeddingWorker.js)). No model files are committed to this repository.
+- **Size & Licence:** ~120 MB quantized ONNX; Apache 2.0 licence.
+- **Offline & Docker safety:** Example vectors are cached in IndexedDB after first load. If the model download fails or times out (10 seconds), or when running `docker compose up` with no network access to the model host, the app still renders immediately and falls back silently to the rules + TF-IDF matcher (`Intent: rules`). Slots (`lotNumber`, `commodity`, `bags`, `statusWord`, `dateWord`) are always extracted by rules and fuzzy matching, never by the model.
 
 ## Acceptance Tests (from PRD)
 

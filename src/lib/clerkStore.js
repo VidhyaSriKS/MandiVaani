@@ -9,6 +9,7 @@ import {
   DISPUTE_COUNTER_KEY,
   LOTS_STORAGE_KEY,
   QUERY_COUNTER_KEY,
+  QUERY_LOGS_KEY,
   STORE_EVENT,
   TICKETS_STORAGE_KEY,
   formatNow,
@@ -17,6 +18,7 @@ import {
   listLots,
   notifyStoreChanged
 } from "./store.js";
+import { LEARNED_EXAMPLES_KEY, reloadIntentMatcher } from "./intentMatcher.js";
 
 export { STORE_EVENT, getLot, getTickets, listLots };
 
@@ -87,4 +89,50 @@ export function resolveTicket(ticketId, clerkReply = "") {
   localStorage.setItem(TICKETS_STORAGE_KEY, JSON.stringify(tickets));
   notifyStoreChanged();
   return tickets;
+}
+
+export function getQueryLogs() {
+  try {
+    const raw = localStorage.getItem(QUERY_LOGS_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function getLearnedExamples() {
+  try {
+    const raw = localStorage.getItem(LEARNED_EXAMPLES_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function attachQueryToIntent(logId, intent) {
+  const logs = getQueryLogs();
+  let attachedText = "";
+  const updatedLogs = logs.map((item) => {
+    if (item.id === logId) {
+      attachedText = item.text;
+      return { ...item, attachedIntent: intent };
+    }
+    return item;
+  });
+
+  if (attachedText) {
+    const learned = getLearnedExamples();
+    const already = learned.some(
+      (ex) => ex.text.toLowerCase() === attachedText.toLowerCase() && ex.intent === intent
+    );
+    if (!already) {
+      learned.push({ text: attachedText, intent });
+      localStorage.setItem(LEARNED_EXAMPLES_KEY, JSON.stringify(learned));
+    }
+  }
+
+  localStorage.setItem(QUERY_LOGS_KEY, JSON.stringify(updatedLogs));
+  reloadIntentMatcher();
+  notifyStoreChanged();
+  return updatedLogs;
 }

@@ -109,5 +109,45 @@ export const WORDS_CONFIG = {
     // Common Hinglish
     ek: 1, do: 2, teen: 3, char: 4, paanch: 5, chhah: 6, saat: 7, aath: 8, nau: 9, das: 10,
     bees: 20, tees: 30, chalis: 40, pachas: 50, sau: 100
+  },
+
+  // Transliteration & native-script loanword normalisation map
+  transliterations: {
+    "லாட்": "lot",
+    "लॉट": "lot",
+    "மூட்டை": "bags",
+    "மூட்டைகள்": "bags",
+    "बोरी": "bags",
+    "बोरियां": "bags",
+    "बोरे": "bags",
+    "பேமெண்ட்": "payment",
+    "பேமண்ட்": "payment",
+    "பணம்": "payment",
+    "पेमेंट": "payment",
+    "पैसा": "payment",
+    "पैसे": "payment",
+    "भुगतान": "payment",
+    "வெயிட்மென்ட்": "weighment",
+    "எடை": "weighment",
+    "वेटमेंट": "weighment",
+    "तौल": "weighment",
+    "वजन": "weighment",
+    "சிலிப்": "slip",
+    "ஸ்லிப்": "slip",
+    "சீட்டு": "slip",
+    "स्लिप": "slip",
+    "पर्ची": "slip"
+  },
+
+  statusWords: {
+    done: ["done", "completed", "complete", "finished", "weighed", "முடிந்தது", "हो गई", "हो गया", "पूरा"],
+    pending: ["pending", "waiting", "not done", "not updated", "நிலுவை", "बाकी", "बकाया"],
+    paid: ["paid", "settled", "received", "credited", "வழங்கப்பட்டது", "मिल गया", "हो गया"]
+  },
+
+  dateWords: {
+    today: ["today", "இன்று", "आज"],
+    tomorrow: ["tomorrow", "நாளை", "कल"],
+    yesterday: ["yesterday", "நேற்று"]
   }
 };

@@ -169,6 +169,78 @@ const strings = {
     en: "DETAILS MISMATCH"
   },
 
+  /* ---------- offline NLU dialogue policy & intents ---------- */
+  didYouMean: {
+    ta: "நீங்கள் கேட்டது: {intent} — இதுவா?",
+    hi: "क्या आपका मतलब यह है: {intent}?",
+    en: "Did you mean: {intent}?"
+  },
+  slotFillPrompt: {
+    ta: "தயவுசெய்து உங்கள் லாட் எண், அல்லது பயிர் மற்றும் மூட்டை எண்ணிக்கையைச் சொல்லுங்கள்.",
+    hi: "कृपया अपना लॉट नंबर, या अपनी फसल और बोरी की संख्या बताएं।",
+    en: "Please tell me your lot number, or your crop and bags."
+  },
+  intentStatus: {
+    ta: "லாட் நிலை சரிபார்ப்பு",
+    hi: "लॉट स्थिति जांच",
+    en: "check lot status"
+  },
+  intentFind: {
+    ta: "லாட் தேடல்",
+    hi: "लॉट खोजें",
+    en: "find a lot"
+  },
+  intentCount: {
+    ta: "எண்ணிக்கை",
+    hi: "गिनती",
+    en: "count lots or bags"
+  },
+  intentList: {
+    ta: "லாட் பட்டியல்",
+    hi: "लॉट सूची",
+    en: "list lots"
+  },
+  intentDispute: {
+    ta: "புகார் பதிவு",
+    hi: "शिकायत दर्ज करें",
+    en: "raise a dispute"
+  },
+  intentRepeat: {
+    ta: "மறுபடி சொல்",
+    hi: "दोबारा बोलें",
+    en: "repeat last message"
+  },
+  intentSlower: {
+    ta: "மெதுவாகப் பேசு",
+    hi: "धीरे बोलें",
+    en: "speak slower"
+  },
+  intentSwitchLanguage: {
+    ta: "மொழி மாற்றம்",
+    hi: "भाषा बदलें",
+    en: "switch language"
+  },
+  slowSpeechEnabled: {
+    ta: "மெதுவான குரல் இயக்கப்பட்டது.",
+    hi: "धीमी आवाज़ चालू कर दी गई है।",
+    en: "Slow speech is now on."
+  },
+  languageSwitched: {
+    ta: "தமிழ் மொழிக்கு மாற்றப்பட்டது.",
+    hi: "हिंदी भाषा में बदल दिया गया है।",
+    en: "Switched to English."
+  },
+  countSummary: {
+    ta: "மொத்தம் {total} லாட்கள் உள்ளன. {pending} லாட்கள் நிலுவையில் உள்ளன.",
+    hi: "कुल {total} लॉट हैं। {pending} लॉट बाकी हैं।",
+    en: "There are {total} lots in total, with {pending} pending."
+  },
+  listSummary: {
+    ta: "தற்போது {total} லாட்கள் உள்ளன: {lots}.",
+    hi: "अभी {total} लॉट हैं: {lots}।",
+    en: "Current {total} lots: {lots}."
+  },
+
   /* ---------- parsed pills ---------- */
   lotLabel: {
     ta: "லாட் {lot}",
