@@ -1,94 +1,114 @@
 # MandiVaani
 
-**MandiVaani** is a voice-first web prototype for farmers and commission agents (*adatiyas*) at an agricultural mandi, built with **Vite + React** and the browser **Web Speech API** (`ta-IN`, `hi-IN`, `en-IN`). It requires **no backend** and **no API keys** — all lot records and dispute tickets live in `localStorage`, seeded once from `public/lots.json`.
+**A voice-first helper for farmers and traders at agricultural mandis in India.**
 
-See [docs/PRD.md](docs/PRD.md) for the full Product Requirements Document.
+At a mandi, farmers walk to a clerk's window again and again to ask whether their lot is weighed and when payment will come. MandiVaani lets them ask by voice, in Tamil, Hindi or English, and hear the answer. Complaints become tickets that the clerk can see and resolve.
 
-## Project Structure
+> This is a hackathon prototype. The mandi records are simulated demo data.
 
-- `src/i18n/strings.js` & `src/i18n/useI18n.js` — Centralised translations (`ta`, `hi`, `en`) with `localStorage` persistence and English fallback warnings in dev.
-- `src/i18n/strings.test.js` — Key-parity test ensuring every translation key exists in all three languages.
-- `src/config/words.js` — Single config object with commodity synonyms (English, Tamil, Hindi), issue keywords, lot/bag markers, and number words.
-- `src/lib/parseUtterance.js` — Pure utterance parser returning `{ lotNumber, commodity, bags, issueType }`.
-- `src/lib/parseUtterance.test.js` — Unit tests covering 16 multilingual and unseen phrasings.
-- `src/lib/store.js` — `localStorage` data layer seeded from `public/lots.json`, with cross-tab `storage` event sync and sample-data reset.
-- `src/lib/statusText.js` — Generates one dynamic status sentence from a lot's fields and language (`ta-IN`, `hi-IN`, `en-IN`).
-- `src/hooks/useSpeech.js` — Wraps `SpeechRecognition` and `speechSynthesis`, 5-second silence timeout, slow-speech toggle, and debug error codes.
-- `src/pages/Farmer.jsx` (`/`) & `src/pages/Clerk.jsx` (`/clerk`) — Farmer voice UI and PIN-gated Clerk dashboard (`1234`).
+## What it does
 
-## Languages
+**Farmer view (`/`)**
+- Tap the mic and speak, type, or use the keypad.
+- Asks about a lot ("Lot 42 status"), searches by crop and bags ("which lot has 18 bags of turmeric"), or raises a complaint (weight, rate or payment).
+- Reads the request back for confirmation before anything is looked up or saved.
+- Replies in text and speech, with a status card, replay and slow-speech options.
+- Languages: Tamil, Hindi, English (code-mixed speech is supported).
+- Read-only: the farmer side can never change lot data. It can only create a ticket after confirmation.
 
-MandiVaani supports **Tamil (`ta-IN`)**, **Hindi (`hi-IN`)**, and **English (`en-IN`)** with one-tap switching via the header pill (`தமிழ் | हिंदी | EN`), persisted in `localStorage`.
+**Clerk dashboard (`/clerk`)**
+- Add and edit lots (commodity, bags, weighment status, payment status, expected date, note).
+- See farmer tickets, filter by All / Open / Resolved, reply, mark Resolved or Reopen.
+- See low-confidence or failed sentences (Queries tab) and attach the right intent for the offline matcher.
+- Demo PIN: `1234` (5 wrong attempts trigger a 30-second lockout; see Known limits).
 
-- **What is translated:** The entire Farmer view (`/`) — header subtitle, 3-step guide, mic button and hints, audio controls (Replay, Slow Speech), example chips (4 code-mixed phrases per language), confirmation prompts and Yes/No/correction/dispute buttons, keypad, text fallback, error/notice banners, spoken replies, and dynamic lot/ticket status sentences. Tamil and Hindi strings intentionally keep common mandi loanwords (`lot`, `bags`, `weighment`, `slip`, `payment`) as farmers actually speak them.
-- **What stays in English:** The Clerk dashboard (`/clerk`) and the developer `Speech debug:` line remain in English.
+## Run it
 
-## How to Run
-
-### Option 1: Docker Compose (Recommended)
+You need Docker. No API keys are needed.
 
 ```bash
-docker compose up --build
+git clone https://github.com/VidhyaSriKS/MandiVaani.git
+cd MandiVaani
+docker compose up
 ```
 
-Open:
-- Farmer View: `http://localhost:8080/`
-- Clerk Dashboard: `http://localhost:8080/clerk`
+Then open **http://localhost:8080**.
 
-## Clerk access
-
-- **Demo PIN:** `1234` (5 wrong attempts trigger a 30-second lockout).
-- This PIN check runs entirely in the browser and is a prototype gate, not real authentication; real login is planned for the full version.
-
-### Option 2: Local Vite Dev Server
+To run without Docker (Node.js required):
 
 ```bash
-npm install
+npm ci
 npm run dev
 ```
 
-## How to Run Tests
+Run the tests:
 
 ```bash
 npm test
 ```
 
-Runs `node --test src/lib/parseUtterance.test.js src/lib/fuzzy.test.js src/lib/store.test.js src/lib/farmerIntegrity.test.js src/i18n/strings.test.js tests/queries.test.js`.
+## Try it in 2 minutes
 
-## Intent Evaluation (Offline TF-IDF Matcher)
+1. Open `/clerk`, enter PIN `1234`, and note a lot (for example Lot 8, turmeric, payment pending).
+2. Open `/` in another tab, tap the mic and say `"lot 8 payment status"`.
+3. Confirm, and listen to the status.
+4. Say `"I want to raise a complaint"`, follow the steps, and confirm.
+5. Back on `/clerk`, open **Tickets**, write a reply, and click **Mark Resolved**.
+6. Ask about the same lot again on `/` and hear the update.
 
-Measured on 64 labelled queries in [tests/queries.test.js](tests/queries.test.js) (including unseen phrasings, misspellings, and code-mixed Tamil/Hindi/English queries):
+Add `?debug=1` to the farmer address to see the debug lines (`Intent: rules/model`, `I understood`, `Speech debug`).
 
-- **Overall:** `64/64` (`100.0%`)
-- **By language:** English `22/22` (`100.0%`), Tamil `21/21` (`100.0%`), Hindi `21/21` (`100.0%`)
-- **By intent:** `status` `10/10`, `find` `9/9`, `count` `9/9`, `list` `9/9`, `dispute` `9/9`, `repeat` `6/6`, `slower` `6/6`, `switch_language` `6/6`
+## Browsers and voices
 
-### Tamil and Hindi Support Caveat
+- Use **Chrome** or **Edge** (desktop or Android). Speech recognition usually needs an internet connection; other browsers fall back to the keypad, text input, and Yes/No buttons.
+- Tamil and Hindi spoken replies need the corresponding voice installed on the device. If none exists, the app shows the text reply in the selected language and falls back to English speech rather than speaking Tamil/Hindi text with an English accent. Check available voices in Chrome's console with `speechSynthesis.getVoices()`.
+- Microphone access needs a secure page (`localhost` or HTTPS).
 
-- Tested languages: **English (`en`)**, **Tamil (`ta`)**, and **Hindi (`hi`)** across 64 labelled queries (`22 en`, `21 ta`, `21 hi`) with `100.0%` offline rules/TF-IDF accuracy on the evaluation set.
-- Browser speech recognition (`SpeechRecognition`) and local TTS voices depend on the user's device/Chrome installation; when Tamil or Hindi voices are missing or offline, MandiVaani falls back to English TTS or the on-screen keypad/text box.
+## How it understands a question
 
-## Optional On-Device Embedding Classifier
+1. The browser turns speech into text.
+2. The app normalises Unicode/numerals and extracts the lot number, crop, bags, status, and date using word lists and Levenshtein fuzzy matching (so `"manjal"`, `"manjhal"`, `"haldi"` and `"turmeric"` mean the same).
+3. An offline character n-gram TF-IDF intent matcher chooses what the user wants (`status`, `find`, `count`, `list`, `dispute`, `repeat`, `slower`, `switch_language`, `no_lot_number`).
+   - An optional on-device Transformers.js embedding classifier (`Xenova/paraphrase-multilingual-MiniLM-L12-v2`, ~120 MB quantized ONNX, Apache 2.0) is available behind `EMBEDDING_INTENT_ENABLED` in `src/config/featureFlags.js` (default `false`), loaded lazily in a Web Worker with IndexedDB caching and a 10-second fallback to rules.
+4. The app reads the request back, then answers from the stored lot data using templates.
 
-- Controlled by `EMBEDDING_INTENT_ENABLED` in [src/config/featureFlags.js](src/config/featureFlags.js) (default: `false`).
-- **Model:** `Xenova/paraphrase-multilingual-MiniLM-L12-v2` (quantized ONNX `q8`), fetched lazily from Hugging Face Hub via `@huggingface/transformers` inside a background Web Worker ([src/workers/embeddingWorker.js](src/workers/embeddingWorker.js)). No model files are committed to this repository.
-- **Size & Licence:** ~120 MB quantized ONNX; Apache 2.0 licence.
-- **Offline & Docker safety:** Example vectors are cached in IndexedDB after first load. If the model download fails or times out (10 seconds), or when running `docker compose up` with no network access to the model host, the app still renders immediately and falls back silently to the rules + TF-IDF matcher (`Intent: rules`). Slots (`lotNumber`, `commodity`, `bags`, `statusWord`, `dateWord`) are always extracted by rules and fuzzy matching, never by the model.
+No AI cloud service is called, and nothing is sent to any server except the browser's own speech recognition.
 
-## Acceptance Tests (from PRD)
+## Project structure
 
-- **A1:** Open `/clerk` (PIN `1234`), add Lot `17` (`groundnut`, `25` bags, `Done`, `Pending`), and save. On `/`, ask `"lot 17 groundnut payment status"`, confirm **Yes**, and verify the spoken/displayed status comes from Lot 17's fields.
-- **A2:** In `/clerk`, edit Lot `17` to `Paid` and save. Ask again on `/` (in the same or another tab) and verify the updated `Paid` status is spoken immediately.
-- **A3:** On `/`, report a weight dispute on Lot `8`. Verify ticket `D-17` appears on `/clerk`. Enter a clerk reply, click **Mark Resolved**, and query Lot `8` again on `/` to hear the resolved ticket and reply.
-- **A4:** Verify 5+ unseen phrasings parse accurately (e.g., `"my maize lot 5, weight is wrong"`, `"twenty five bags groundnut for lot seventeen"`, `"லாட் நாற்பத்தி இரண்டு 18 மூட்டை மஞ்சள் பணம் வரவில்லை"`, `"लॉट 42, 18 बोरी हल्दी, पैसे नहीं मिले"`).
-- **A5:** Ask for an unknown lot (e.g. `"lot 999"`), confirm **Yes**, and verify the not-found reply and **Call Clerk** button appear.
-- **A6:** Trigger two 5-second speech timeouts to verify the keypad and **Call Clerk** appear; say **No** at confirmation to verify nothing is saved to `localStorage` and only the selected wrong field is re-asked.
+```text
+src/pages/        Farmer and Clerk screens
+src/components/   MicButton, ConfirmCard, StatusCard, Keypad, LotForm, TicketTable
+src/lib/          normalisation, fuzzy matching, TF-IDF intent matcher, search, status text, store
+src/config/       word lists, examples, feature flags
+src/i18n/         Tamil, Hindi, English strings and key-parity tests
+src/workers/      optional on-device embedding Web Worker
+public/lots.json  sample lots
+tests/            64-query evaluation and behaviour tests
+docs/PRD.md       product requirements
+```
 
-## Known Limits & Browser / Voice Requirements
+## Tests
 
-- **Supported browsers:** Works best in **Google Chrome** or **Microsoft Edge** (desktop and Android) where `SpeechRecognition` and `speechSynthesis` are supported. Other browsers (Firefox, Safari, or restricted webviews) automatically fall back to the on-screen **keypad**, **text input**, and **Yes/No buttons**.
-- **Languages & local voices:** Supports **Tamil (`ta-IN`)**, **Hindi (`hi-IN`)**, and **English (`en-IN`)**. Spoken Tamil/Hindi output requires the corresponding OS/browser TTS voice; if missing, MandiVaani shows a dismissible notice and speaks using the closest English voice.
-- **Chrome speech requires internet:** `SpeechRecognition` in Chrome/Chromium sends audio to cloud speech servers and generally requires internet access; offline/unparsed fallback uses the keypad and text box.
-- **Simulated mandi data:** Lot records are sample data seeded into browser `localStorage`, not connected to a live mandi ERP.
-- **Single-browser `localStorage`:** Cross-tab sync via the `storage` event works across tabs of the same browser profile and origin, not across separate devices.
-- **Client-side PIN:** The `/clerk` PIN (`1234`) is a simple client-side prototype gate, not real authentication or security; real login is planned for the full version.
+`npm test` runs the full suite (`54/54` passing): parsing, fuzzy matching, relative dates, search, guided dispute flow, speech failure handling, translations (including zero-Latin checks for `ta` and `hi`), and a static + snapshot check that the farmer side never changes lot data.
+
+Measured intent accuracy on 64 labelled queries (`22 en`, `21 ta`, `21 hi` in [tests/queries.test.js](tests/queries.test.js)):
+- **Rules / TF-IDF (default):** `64/64` (`100.0%` across English, Tamil, and Hindi).
+
+## Known limits
+
+- **Simulated data.** Lots come from `public/lots.json` and the clerk's edits.
+- **Browser storage.** Data is saved in the browser (`localStorage`), so the farmer page and the clerk page share data only in the same browser. A real version needs a shared database.
+- **Demo PIN.** The clerk PIN (`1234`) is checked in the browser and is a prototype gate, not real authentication. A real version needs server-side login (for example phone OTP) and roles.
+- **No farmer verification.** Anyone who knows a lot number can ask about it.
+- **Speech accuracy.** Recognition can mishear words, especially in noise and in Tamil or Hindi. The confirmation step, keypad and Call clerk button are the safety nets.
+- **Tamil & Hindi voices** depend on the device's installed voices.
+- **Understanding is rule-based**, so unusual phrasings may fail and need a follow-up question.
+
+## Next steps
+
+Shared database and backend, real clerk login, farmer verification, integration with weighment and payment systems, more languages, and a pilot at one mandi with measured results.
+
+## Licence and credits
+
+Built during the hackathon by VidhyaSriKS.
