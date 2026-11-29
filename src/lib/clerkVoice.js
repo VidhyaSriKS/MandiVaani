@@ -433,3 +433,46 @@ export function validateLotDraft(draft, { isNew = true, existingLots = [] } = {}
     }
   };
 }
+
+export const STATUS_MESSAGE_TIMEOUT_MS = 4000;
+
+export const INITIAL_VOICE_UI = Object.freeze({
+  heardText: "",
+  feedbackType: "",
+  feedbackText: "",
+  draft: null,
+  pendingPrompt: null,
+  confirmDiscardOpen: false,
+  confirmArmed: false,
+  processing: false
+});
+
+/**
+ * Return a fresh cleared voice UI state object.
+ */
+export function createClearedVoiceUi() {
+  return {
+    heardText: "",
+    feedbackType: "",
+    feedbackText: "",
+    draft: null,
+    pendingPrompt: null,
+    confirmDiscardOpen: false,
+    confirmArmed: false,
+    processing: false
+  };
+}
+
+/**
+ * True when any voice message, draft banner, prompt, or error is visible.
+ */
+export function hasActiveVoiceMessage(voiceUi) {
+  if (!voiceUi) return false;
+  return Boolean(
+    voiceUi.feedbackText ||
+      voiceUi.heardText ||
+      voiceUi.draft ||
+      voiceUi.pendingPrompt ||
+      voiceUi.confirmDiscardOpen
+  );
+}

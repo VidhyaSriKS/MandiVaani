@@ -26,8 +26,12 @@ const { LOTS_STORAGE_KEY, getLot } = await import("../src/lib/store.js");
 const { saveLot, undoLastLotChange } = await import("../src/lib/clerkStore.js");
 const { buildStatusSentence } = await import("../src/lib/statusText.js");
 const {
+  INITIAL_VOICE_UI,
+  STATUS_MESSAGE_TIMEOUT_MS,
   buildClerkDraft,
+  createClearedVoiceUi,
   evaluateClerkVoiceTarget,
+  hasActiveVoiceMessage,
   parseClerkLotUtterance,
   validateLotDraft
 } = await import("../src/lib/clerkVoice.js");
@@ -162,4 +166,75 @@ test("voice save updates farmer lookup and undoLastLotChange restores previous v
   const restored = getLot("8");
   assert.equal(restored.paymentStatus, originalLot8.paymentStatus);
   assert.equal(restored.lastUpdated, originalLot8.lastUpdated);
+});
+
+test("voice UI state resets on save, clear/cancel, edit switch, undo, and new voice entry", () => {
+  localStorage.setItem(LOTS_STORAGE_KEY, JSON.stringify(lotsFixture));
+  const lot5 = getLot("5");
+  const parsed = parseClerkLotUtterance("turmeric 5 bags");
+  const draftResult = buildClerkDraft(parsed, lot5);
+
+  const activeUi = {
+    heardText: "turmeric 5 bags",
+    feedbackType: "info",
+    feedbackText: 'Heard: "turmeric 5 bags"',
+    draft: { ...draftResult, spokenText: "turmeric 5 bags" },
+    pendingPrompt: null,
+    confirmDiscardOpen: false,
+    confirmArmed: true,
+    processing: false
+  };
+
+  assert.equal(hasActiveVoiceMessage(activeUi), true);
+  assert.ok(activeUi.draft.warnings.length > 0);
+
+  const cleared = createClearedVoiceUi();
+  assert.deepEqual(cleared, INITIAL_VOICE_UI);
+  assert.equal(cleared.heardText, "");
+  assert.equal(cleared.feedbackText, "");
+  assert.equal(cleared.draft, null);
+  assert.equal(cleared.pendingPrompt, null);
+  assert.equal(cleared.confirmDiscardOpen, false);
+  assert.equal(cleared.confirmArmed, false);
+  assert.equal(hasActiveVoiceMessage(cleared), false);
+
+  assert.equal(STATUS_MESSAGE_TIMEOUT_MS, 4000);
+
+  const clerkSource = fs.readFileSync(path.resolve("src/pages/Clerk.jsx"), "utf8");
+  // Unified voiceUi state & resetVoiceUi helper
+  assert.match(clerkSource, /const \[voiceUi, setVoiceUi\] = useState\(createClearedVoiceUi\)/);
+  assert.match(clerkSource, /const resetVoiceUi = \(\) => \{\s*setVoiceUi\(createClearedVoiceUi\(\)\);\s*\};/);
+
+  // Saved Lot N auto-clears after STATUS_MESSAGE_TIMEOUT_MS
+  assert.match(clerkSource, /setTimeout\(\(\) => \{\s*setStatusMessage\(""\);\s*\}, STATUS_MESSAGE_TIMEOUT_MS\)/);
+
+  // resetVoiceUi() called on save, edit switch, undo, clear/cancel, and new voice entry
+  const saveBlock = clerkSource.slice(
+    clerkSource.indexOf("const handleSaveLot ="),
+    clerkSource.indexOf("const applyVoiceDraftToTarget =")
+  );
+  assert.match(saveBlock, /resetVoiceUi\(\);/);
+
+  const editBlock = clerkSource.slice(
+    clerkSource.indexOf("const handleEditLot ="),
+    clerkSource.indexOf("const handleSaveLot =")
+  );
+  assert.match(editBlock, /resetVoiceUi\(\);/);
+  assert.match(editBlock, /setStatusMessage\(""\);/);
+
+  const undoBlock = clerkSource.slice(
+    clerkSource.indexOf("const handleUndoLastChange ="),
+    clerkSource.indexOf("const formatVoiceError =")
+  );
+  assert.match(undoBlock, /resetVoiceUi\(\);/);
+
+  const listenBlock = clerkSource.slice(
+    clerkSource.indexOf("const startClerkListening ="),
+    clerkSource.indexOf("const handleSpeakLotDetails =")
+  );
+  assert.match(listenBlock, /\.\.\.createClearedVoiceUi\(\)/);
+  assert.match(listenBlock, /setStatusMessage\(""\);/);
+
+  // Example hint hidden when any voice message is active
+  assert.match(clerkSource, /\{!hasActiveVoiceMessage\(voiceUi\) && \(\s*<p className="voice-example-line">/);
 });

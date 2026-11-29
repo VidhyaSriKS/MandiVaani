@@ -642,6 +642,11 @@ const strings = {
     hi: "भेजें",
     en: "Send"
   },
+  staffShort: {
+    ta: "பணியாளர்",
+    hi: "स्टाफ",
+    en: "Staff"
+  },
   staffLogin: {
     ta: "பணியாளர் உள்நுழைவு",
     hi: "स्टाफ लॉगिन",

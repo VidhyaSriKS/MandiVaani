@@ -71,8 +71,14 @@ export default function LotForm({
 
   const setField = (field, value) => {
     setTouched((prev) => ({ ...prev, [field]: true }));
-    setForm((prev) => ({ ...prev, [field]: value }));
+    setForm((prev) => ({
+      ...prev,
+      [field]: value,
+      ...(field === "paymentStatus" && value === "Paid" ? { expectedPaymentDate: "" } : {})
+    }));
   };
+
+  const isPaid = form.paymentStatus === "Paid";
 
   // Inline validation messages
   const lotTrim = String(form.lotNumber || "").trim();
@@ -208,32 +214,37 @@ export default function LotForm({
             <input
               type="date"
               aria-label="Expected Payment Date"
-              value={form.expectedPaymentDate}
+              value={isPaid ? "" : form.expectedPaymentDate}
+              disabled={isPaid}
               onChange={handleChange("expectedPaymentDate")}
             />
-            <div className="date-quick-row">
-              <button
-                type="button"
-                className="btn-quick"
-                onClick={() => setField("expectedPaymentDate", toLocalIsoDate(0))}
-              >
-                Today
-              </button>
-              <button
-                type="button"
-                className="btn-quick"
-                onClick={() => setField("expectedPaymentDate", toLocalIsoDate(1))}
-              >
-                Tomorrow
-              </button>
-              <button
-                type="button"
-                className="btn-quick"
-                onClick={() => setField("expectedPaymentDate", "")}
-              >
-                Clear
-              </button>
-            </div>
+            {isPaid ? (
+              <span className="field-hint">Not applicable when payment is Paid.</span>
+            ) : (
+              <div className="date-quick-row">
+                <button
+                  type="button"
+                  className="btn-quick"
+                  onClick={() => setField("expectedPaymentDate", toLocalIsoDate(0))}
+                >
+                  Today
+                </button>
+                <button
+                  type="button"
+                  className="btn-quick"
+                  onClick={() => setField("expectedPaymentDate", toLocalIsoDate(1))}
+                >
+                  Tomorrow
+                </button>
+                <button
+                  type="button"
+                  className="btn-quick"
+                  onClick={() => setField("expectedPaymentDate", "")}
+                >
+                  Clear
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </fieldset>

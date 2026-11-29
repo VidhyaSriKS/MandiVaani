@@ -7,8 +7,11 @@ import { isDebugUiEnabled } from "../config/featureFlags.js";
 import { useSpeech } from "../hooks/useSpeech.js";
 import { bootstrapSampleLots } from "../lib/bootstrap.js";
 import {
+  STATUS_MESSAGE_TIMEOUT_MS,
   buildClerkDraft,
+  createClearedVoiceUi,
   evaluateClerkVoiceTarget,
+  hasActiveVoiceMessage,
   parseClerkLotUtterance,
   validateLotDraft
 } from "../lib/clerkVoice.js";
@@ -53,18 +56,25 @@ export default function Clerk() {
   const [queryLogs, setQueryLogs] = useState([]);
   const [logIntents, setLogIntents] = useState({});
   const [editingLot, setEditingLot] = useState(null);
-  const [voiceDraft, setVoiceDraft] = useState(null);
-  const [voicePendingPrompt, setVoicePendingPrompt] = useState(null);
-  const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
-  const [voiceConfirmArmed, setVoiceConfirmArmed] = useState(false);
-  const [voiceProcessing, setVoiceProcessing] = useState(false);
-  const [voiceFeedback, setVoiceFeedback] = useState({ type: "", text: "" });
+  const [voiceUi, setVoiceUi] = useState(createClearedVoiceUi);
   const [canUndo, setCanUndo] = useState(() => hasUndoSnapshot());
   const [lotFormError, setLotFormError] = useState("");
   const [lotSearch, setLotSearch] = useState("");
   const [statusMessage, setStatusMessage] = useState("");
   const formSectionRef = useRef(null);
   const speech = useSpeech("en-IN");
+
+  const resetVoiceUi = () => {
+    setVoiceUi(createClearedVoiceUi());
+  };
+
+  useEffect(() => {
+    if (!statusMessage) return undefined;
+    const id = setTimeout(() => {
+      setStatusMessage("");
+    }, STATUS_MESSAGE_TIMEOUT_MS);
+    return () => clearTimeout(id);
+  }, [statusMessage]);
 
   const refreshData = () => {
     setLots(getLots());
@@ -142,16 +152,15 @@ export default function Clerk() {
 
   const handleEditLot = (lot) => {
     setLotFormError("");
-    setVoiceDraft(null);
-    setVoicePendingPrompt(null);
-    setVoiceConfirmArmed(false);
+    setStatusMessage("");
+    resetVoiceUi();
     setEditingLot({ ...lot });
     formSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
   const handleSaveLot = (formValues) => {
-    if (voiceDraft && voiceDraft.requiresSecondConfirm && !voiceConfirmArmed) {
-      setVoiceConfirmArmed(true);
+    if (voiceUi.draft && voiceUi.draft.requiresSecondConfirm && !voiceUi.confirmArmed) {
+      setVoiceUi((prev) => ({ ...prev, confirmArmed: true }));
       setLotFormError("Please click Save Lot again to confirm the highlighted change.");
       return false;
     }
@@ -167,9 +176,7 @@ export default function Clerk() {
     setLotFormError("");
     const saved = saveLot(check.normalizedLot);
     setEditingLot(null);
-    setVoiceDraft(null);
-    setVoicePendingPrompt(null);
-    setVoiceConfirmArmed(false);
+    resetVoiceUi();
     setStatusMessage(`Saved Lot ${saved.lotNumber}.`);
     refreshData();
     return true;
@@ -178,12 +185,16 @@ export default function Clerk() {
   const applyVoiceDraftToTarget = (parsed, targetLot, spokenText) => {
     const result = buildClerkDraft(parsed, targetLot);
     setLotFormError("");
-    setVoicePendingPrompt(null);
-    setVoiceConfirmArmed(false);
     setEditingLot(targetLot ? { ...targetLot } : null);
-    setVoiceDraft({
-      ...result,
-      spokenText
+    setVoiceUi({
+      ...createClearedVoiceUi(),
+      heardText: spokenText,
+      feedbackType: "info",
+      feedbackText: `Heard: "${spokenText}"`,
+      draft: {
+        ...result,
+        spokenText
+      }
     });
     speech.speak(result.readbackText, result.readbackText);
   };
@@ -192,7 +203,7 @@ export default function Clerk() {
     const undone = undoLastLotChange();
     if (!undone) return;
     setEditingLot(null);
-    setVoiceDraft(null);
+    resetVoiceUi();
     setLotFormError("");
     setStatusMessage(`Saved — Undid last change for Lot ${undone.lotNumber}.`);
     refreshData();
@@ -213,25 +224,35 @@ export default function Clerk() {
   };
 
   const startClerkListening = () => {
-    setConfirmDiscardOpen(false);
-    setVoiceFeedback({ type: "info", text: "Listening... speak all lot details, then pause or tap again to finish." });
+    setStatusMessage("");
+    setLotFormError("");
+    setVoiceUi({
+      ...createClearedVoiceUi(),
+      feedbackType: "info",
+      feedbackText: "Listening... speak all lot details, then pause or tap again to finish."
+    });
     speech.startListening({
       continuous: true,
       timeoutMs: 12000,
       pauseAfterSpeechMs: 2500,
       onTranscript: (text) => {
-        setVoiceProcessing(true);
+        setVoiceUi((prev) => ({
+          ...prev,
+          processing: true,
+          heardText: text,
+          feedbackType: "info",
+          feedbackText: `Heard: "${text}"`
+        }));
         try {
           const parsed = parseClerkLotUtterance(text);
           const targetEval = evaluateClerkVoiceTarget(parsed, editingLot, getLot);
 
-          setVoiceFeedback({
-            type: "info",
-            text: `Heard: "${text}"`
-          });
-
           if (targetEval.status === "ASK_LOT_NUMBER") {
-            setVoiceFeedback({ type: "error", text: targetEval.message });
+            setVoiceUi((prev) => ({
+              ...prev,
+              feedbackType: "error",
+              feedbackText: targetEval.message
+            }));
             speech.speak(targetEval.message, targetEval.message);
             return;
           }
@@ -241,11 +262,14 @@ export default function Clerk() {
             targetEval.status === "CONFIRM_OPEN_DIFFERENT" ||
             targetEval.status === "CONFIRM_UPDATE_EXISTING"
           ) {
-            setVoicePendingPrompt({
-              ...targetEval,
-              parsed,
-              spokenText: text
-            });
+            setVoiceUi((prev) => ({
+              ...prev,
+              pendingPrompt: {
+                ...targetEval,
+                parsed,
+                spokenText: text
+              }
+            }));
             speech.speak(targetEval.message, targetEval.message, () => {
               if (targetEval.status === "CONFIRM_UPDATE_EXISTING") {
                 speech.startListening({
@@ -254,17 +278,18 @@ export default function Clerk() {
                     if (/\b(update|yes|confirm)\b/.test(lower)) {
                       applyVoiceDraftToTarget(parsed, targetEval.existingLot, text);
                     } else if (/\b(different|another|other)\b/.test(lower)) {
-                      setVoicePendingPrompt(null);
-                      setVoiceDraft({
-                        ...buildClerkDraft({ ...parsed, lotNumber: "" }, null),
-                        spokenText: text
-                      });
-                      setVoiceFeedback({
-                        type: "info",
-                        text: "Lot number cleared. Please speak or type another lot number."
+                      setVoiceUi({
+                        ...createClearedVoiceUi(),
+                        heardText: text,
+                        feedbackType: "info",
+                        feedbackText: "Lot number cleared. Please speak or type another lot number.",
+                        draft: {
+                          ...buildClerkDraft({ ...parsed, lotNumber: "" }, null),
+                          spokenText: text
+                        }
                       });
                     } else if (/\b(cancel|no)\b/.test(lower)) {
-                      setVoicePendingPrompt(null);
+                      resetVoiceUi();
                     }
                   },
                   onFailure: () => {}
@@ -276,27 +301,36 @@ export default function Clerk() {
 
           applyVoiceDraftToTarget(parsed, targetEval.existingLot || null, text);
         } finally {
-          setVoiceProcessing(false);
+          setVoiceUi((prev) => ({ ...prev, processing: false }));
         }
       },
       onFailure: (code) => {
-        setVoiceProcessing(false);
-        setVoiceFeedback({ type: "error", text: formatVoiceError(code) });
+        setVoiceUi((prev) => ({
+          ...prev,
+          processing: false,
+          feedbackType: "error",
+          feedbackText: formatVoiceError(code)
+        }));
       }
     });
   };
 
   const handleSpeakLotDetails = () => {
+    setStatusMessage("");
     if (!speech.recognitionSupported) {
-      setVoiceFeedback({ type: "error", text: formatVoiceError("unsupported") });
+      setVoiceUi((prev) => ({
+        ...prev,
+        feedbackType: "error",
+        feedbackText: formatVoiceError("unsupported")
+      }));
       return;
     }
     if (speech.isListening) {
       speech.stopListening();
       return;
     }
-    if (voiceDraft) {
-      setConfirmDiscardOpen(true);
+    if (voiceUi.draft) {
+      setVoiceUi((prev) => ({ ...prev, confirmDiscardOpen: true }));
       return;
     }
     startClerkListening();
@@ -320,6 +354,7 @@ export default function Clerk() {
     }
     await resetSampleData(true);
     setEditingLot(null);
+    resetVoiceUi();
     setStatusMessage("Reset to 10 sample lots and cleared tickets.");
     refreshData();
   };
@@ -482,7 +517,7 @@ export default function Clerk() {
                       {speech.recognitionSupported && (
                         <button
                           type="button"
-                          disabled={voiceProcessing}
+                          disabled={voiceUi.processing}
                           className={`btn clerk-mic-btn ${speech.isListening ? "clerk-mic-listening btn-danger" : "btn-secondary"}`}
                           onClick={handleSpeakLotDetails}
                         >
@@ -502,7 +537,7 @@ export default function Clerk() {
                             <line x1="8" y1="22" x2="16" y2="22" />
                           </svg>
                           <span>
-                            {voiceProcessing
+                            {voiceUi.processing
                               ? "Processing..."
                               : speech.isListening
                                 ? "Listening..."
@@ -523,17 +558,19 @@ export default function Clerk() {
                   </div>
 
                   <div className="voice-feedback" aria-live="polite">
-                    {voiceFeedback.text && (
-                      <p className={voiceFeedback.type === "error" ? "voice-feedback-error" : "voice-feedback-info"}>
-                        {voiceFeedback.text}
+                    {voiceUi.feedbackText && (
+                      <p className={voiceUi.feedbackType === "error" ? "voice-feedback-error" : "voice-feedback-info"}>
+                        {voiceUi.feedbackText}
                       </p>
                     )}
-                    <p className="voice-example-line">
-                      Say: Lot 42, turmeric, 18 bags, weighed, payment pending
-                    </p>
+                    {!hasActiveVoiceMessage(voiceUi) && (
+                      <p className="voice-example-line">
+                        Say: Lot 42, turmeric, 18 bags, weighed, payment pending
+                      </p>
+                    )}
                   </div>
 
-                  {confirmDiscardOpen && (
+                  {voiceUi.confirmDiscardOpen && (
                     <div className="voice-draft-banner" role="status">
                       <p className="voice-draft-readback">Discard the current draft?</p>
                       <div className="action-row">
@@ -541,8 +578,7 @@ export default function Clerk() {
                           type="button"
                           className="btn btn-danger"
                           onClick={() => {
-                            setVoiceDraft(null);
-                            setVoiceConfirmArmed(false);
+                            resetVoiceUi();
                             startClerkListening();
                           }}
                         >
@@ -551,7 +587,9 @@ export default function Clerk() {
                         <button
                           type="button"
                           className="btn btn-secondary"
-                          onClick={() => setConfirmDiscardOpen(false)}
+                          onClick={() =>
+                            setVoiceUi((prev) => ({ ...prev, confirmDiscardOpen: false }))
+                          }
                         >
                           Keep Draft
                         </button>
@@ -559,47 +597,48 @@ export default function Clerk() {
                     </div>
                   )}
 
-                  {voicePendingPrompt && (
+                  {voiceUi.pendingPrompt && (
                     <div className="voice-draft-banner" role="status">
                       <div className="voice-draft-title">
-                        {voicePendingPrompt.status === "CONFIRM_UPDATE_EXISTING"
+                        {voiceUi.pendingPrompt.status === "CONFIRM_UPDATE_EXISTING"
                           ? "Lot already exists"
                           : "Confirm lot"}
                       </div>
-                      <p className="voice-draft-readback">{voicePendingPrompt.message}</p>
+                      <p className="voice-draft-readback">{voiceUi.pendingPrompt.message}</p>
                       <div className="action-row">
-                        {voicePendingPrompt.status === "CONFIRM_UPDATE_EXISTING" ? (
+                        {voiceUi.pendingPrompt.status === "CONFIRM_UPDATE_EXISTING" ? (
                           <>
                             <button
                               type="button"
                               className="btn btn-primary"
                               onClick={() =>
                                 applyVoiceDraftToTarget(
-                                  voicePendingPrompt.parsed,
-                                  voicePendingPrompt.existingLot,
-                                  voicePendingPrompt.spokenText
+                                  voiceUi.pendingPrompt.parsed,
+                                  voiceUi.pendingPrompt.existingLot,
+                                  voiceUi.pendingPrompt.spokenText
                                 )
                               }
                             >
-                              Update Lot {voicePendingPrompt.existingLot.lotNumber}
+                              Update Lot {voiceUi.pendingPrompt.existingLot.lotNumber}
                             </button>
                             <button
                               type="button"
                               className="btn btn-secondary"
                               onClick={() => {
                                 const cleared = buildClerkDraft(
-                                  { ...voicePendingPrompt.parsed, lotNumber: "" },
+                                  { ...voiceUi.pendingPrompt.parsed, lotNumber: "" },
                                   null
                                 );
-                                setVoicePendingPrompt(null);
                                 setEditingLot(null);
-                                setVoiceDraft({
-                                  ...cleared,
-                                  spokenText: voicePendingPrompt.spokenText
-                                });
-                                setVoiceFeedback({
-                                  type: "info",
-                                  text: "Lot number cleared. Please speak or type another lot number."
+                                setVoiceUi({
+                                  ...createClearedVoiceUi(),
+                                  heardText: voiceUi.pendingPrompt.spokenText,
+                                  feedbackType: "info",
+                                  feedbackText: "Lot number cleared. Please speak or type another lot number.",
+                                  draft: {
+                                    ...cleared,
+                                    spokenText: voiceUi.pendingPrompt.spokenText
+                                  }
                                 });
                               }}
                             >
@@ -611,23 +650,23 @@ export default function Clerk() {
                             type="button"
                             className="btn btn-primary"
                             onClick={() => {
-                              if (voicePendingPrompt.status === "CONFIRM_APPLY_TO_OPEN") {
+                              if (voiceUi.pendingPrompt.status === "CONFIRM_APPLY_TO_OPEN") {
                                 applyVoiceDraftToTarget(
-                                  voicePendingPrompt.parsed,
-                                  voicePendingPrompt.openLot,
-                                  voicePendingPrompt.spokenText
+                                  voiceUi.pendingPrompt.parsed,
+                                  voiceUi.pendingPrompt.openLot,
+                                  voiceUi.pendingPrompt.spokenText
                                 );
                               } else {
-                                const nextTarget = getLot(voicePendingPrompt.targetLotNumber);
+                                const nextTarget = getLot(voiceUi.pendingPrompt.targetLotNumber);
                                 applyVoiceDraftToTarget(
-                                  voicePendingPrompt.parsed,
+                                  voiceUi.pendingPrompt.parsed,
                                   nextTarget,
-                                  voicePendingPrompt.spokenText
+                                  voiceUi.pendingPrompt.spokenText
                                 );
                               }
                             }}
                           >
-                            {voicePendingPrompt.status === "CONFIRM_APPLY_TO_OPEN"
+                            {voiceUi.pendingPrompt.status === "CONFIRM_APPLY_TO_OPEN"
                               ? "Apply"
                               : "Open"}
                           </button>
@@ -636,7 +675,7 @@ export default function Clerk() {
                           type="button"
                           className="btn btn-secondary"
                           onClick={() => {
-                            setVoicePendingPrompt(null);
+                            resetVoiceUi();
                           }}
                         >
                           Cancel
@@ -645,37 +684,37 @@ export default function Clerk() {
                     </div>
                   )}
 
-                  {voiceDraft && !editingLot && voiceDraft.draft.lotNumber && (
+                  {voiceUi.draft && !editingLot && voiceUi.draft.draft.lotNumber && (
                     <div className="voice-new-lot-banner" role="status">
-                      Adding new Lot {voiceDraft.draft.lotNumber}.
+                      Adding new Lot {voiceUi.draft.draft.lotNumber}.
                     </div>
                   )}
 
-                  {voiceDraft && (
+                  {voiceUi.draft && (
                     <div className="voice-draft-banner" role="status">
                       <div className="voice-draft-title">Draft from voice - please review</div>
-                      {voiceDraft.spokenSummary && (
-                        <p className="voice-draft-readback">{voiceDraft.spokenSummary}</p>
+                      {voiceUi.draft.spokenSummary && (
+                        <p className="voice-draft-readback">{voiceUi.draft.spokenSummary}</p>
                       )}
-                      {voiceDraft.unchangedSummary && (
-                        <p className="voice-example-line">{voiceDraft.unchangedSummary}</p>
+                      {voiceUi.draft.unchangedSummary && (
+                        <p className="voice-example-line">{voiceUi.draft.unchangedSummary}</p>
                       )}
-                      {voiceDraft.warnings && voiceDraft.warnings.length > 0 && (
+                      {voiceUi.draft.warnings && voiceUi.draft.warnings.length > 0 && (
                         <div className="voice-warning-list">
-                          {voiceDraft.warnings.map((w) => (
+                          {voiceUi.draft.warnings.map((w) => (
                             <p key={w} className="voice-feedback-error">
                               {w}
                             </p>
                           ))}
                         </div>
                       )}
-                      {voiceDraft.existingLot && voiceDraft.updatedFields.length > 0 && (
+                      {voiceUi.draft.existingLot && voiceUi.draft.updatedFields.length > 0 && (
                         <div className="draft-diff-grid">
-                          {voiceDraft.updatedFields.map((field) => (
+                          {voiceUi.draft.updatedFields.map((field) => (
                             <span key={field} className="draft-diff-item">
                               <strong>{field}:</strong>{" "}
-                              {String(voiceDraft.existingLot[field] || "-")} &rarr;{" "}
-                              <strong>{String(voiceDraft.draft[field] || "-")}</strong>
+                              {String(voiceUi.draft.existingLot[field] || "-")} &rarr;{" "}
+                              <strong>{String(voiceUi.draft.draft[field] || "-")}</strong>
                             </span>
                           ))}
                         </div>
@@ -685,16 +724,15 @@ export default function Clerk() {
 
                   <LotForm
                     editingLot={editingLot}
-                    draftValues={voiceDraft ? voiceDraft.draft : null}
-                    highlightedFields={voiceDraft ? voiceDraft.updatedFields : []}
+                    draftValues={voiceUi.draft ? voiceUi.draft.draft : null}
+                    highlightedFields={voiceUi.draft ? voiceUi.draft.updatedFields : []}
                     formError={lotFormError}
                     onSave={handleSaveLot}
                     onClear={() => {
-                      const hadVoiceDraft = Boolean(voiceDraft);
+                      const hadVoiceDraft = Boolean(voiceUi.draft);
                       setLotFormError("");
-                      setVoiceDraft(null);
-                      setVoicePendingPrompt(null);
-                      setVoiceConfirmArmed(false);
+                      setStatusMessage("");
+                      resetVoiceUi();
                       setEditingLot(
                         hadVoiceDraft && editingLot && editingLot.lotNumber
                           ? getLot(editingLot.lotNumber)

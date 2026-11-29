@@ -1,0 +1,59 @@
+[
+  {
+    "id": "D-16",
+    "lotNumber": "42",
+    "commodity": "turmeric",
+    "issueType": "Dispute - Payment",
+    "farmerSaid": "Payment for Lot 42 was promised yesterday but not received yet.",
+    "recordedDetails": "18 bags, weighment Done, payment Pending (expected 2026-11-28)",
+    "status": "Open",
+    "clerkReply": "",
+    "createdAt": "2026-11-29T09:10:00"
+  },
+  {
+    "id": "D-15",
+    "lotNumber": "5",
+    "commodity": "maize",
+    "issueType": "Dispute - Weight",
+    "farmerSaid": "20 bags weighed less on slip than expected.",
+    "recordedDetails": "20 bags, weighment Done, payment Pending",
+    "status": "Open",
+    "clerkReply": "",
+    "createdAt": "2026-11-28T15:16:00"
+  },
+  {
+    "id": "D-14",
+    "lotNumber": "8",
+    "commodity": "turmeric",
+    "issueType": "Dispute - Rate",
+    "farmerSaid": "Quoted rate at bay 1 did not match final auction rate.",
+    "recordedDetails": "15 bags, weighment Done, payment Pending",
+    "status": "Open",
+    "clerkReply": "",
+    "createdAt": "2026-11-28T11:30:00"
+  },
+  {
+    "id": "D-13",
+    "lotNumber": "15",
+    "commodity": "turmeric",
+    "issueType": "Dispute - Payment",
+    "farmerSaid": "Bank transfer confirmation SMS was not received.",
+    "recordedDetails": "25 bags, weighment Done, payment Paid",
+    "status": "Resolved",
+    "clerkReply": "NEFT UTR shared at counter; amount credited.",
+    "createdAt": "2026-11-27T16:45:00",
+    "resolvedAt": "2026-11-28 10:05"
+  },
+  {
+    "id": "D-12",
+    "lotNumber": "23",
+    "commodity": "groundnut",
+    "issueType": "Details Mismatch",
+    "farmerSaid": "Lot 23 shows 12 bags, farmer says 14 bags were brought.",
+    "recordedDetails": "12 bags, weighment Pending, payment Pending",
+    "status": "Resolved",
+    "clerkReply": "Recounted at weighbridge 2; 12 bags confirmed on gate pass.",
+    "createdAt": "2026-11-27T10:20:00",
+    "resolvedAt": "2026-11-27 14:30"
+  }
+]

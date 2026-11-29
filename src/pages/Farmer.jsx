@@ -1103,13 +1103,18 @@ export default function Farmer() {
           </div>
           <span className="brand-sub">{t("headerSubtitle")}</span>
         </div>
-        <LanguagePill
-          lang={lang}
-          onChange={(nextLang) => {
-            setLang(nextLang);
-            setBannerDismissed(false);
-          }}
-        />
+        <div className="topbar-controls">
+          <LanguagePill
+            lang={lang}
+            onChange={(nextLang) => {
+              setLang(nextLang);
+              setBannerDismissed(false);
+            }}
+          />
+          <Link to="/clerk" className="staff-header-btn">
+            {t("staffShort")}
+          </Link>
+        </div>
       </header>
 
       <main className="farmer-container">
@@ -1401,7 +1406,6 @@ export default function Farmer() {
             <div className="card-label" style={{ marginBottom: 0 }}>
               {t("howToTryTitle")}
             </div>
-            <span className="demo-badge">{t("demoDataLabel")}</span>
           </div>
           <ol className="how-to-list">
             <li>{t("howToTryStep1")}</li>
@@ -1413,7 +1417,7 @@ export default function Farmer() {
 
       <footer className="farmer-footer">
         <Link to="/clerk" className="staff-link">
-          {t("staffLogin")}
+          {t("staffLogin")} &rarr;
         </Link>
       </footer>
     </>

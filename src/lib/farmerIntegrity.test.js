@@ -202,3 +202,38 @@ test("synonyms for groundnut, turmeric, and maize map canonically without false 
     assert.equal(evalRes.status, "FOUND", `Expected no false mismatch for ${word}`);
   }
 });
+
+test("(e) static check: farmer page links to /clerk in header & footer, hides PIN, and imports no clerk writes", () => {
+  const farmerSrc = fs.readFileSync(path.resolve("src/pages/Farmer.jsx"), "utf8");
+
+  // Both header and footer contain /clerk links
+  const clerkMatches = farmerSrc.match(/to="\/clerk"/g) || [];
+  assert.equal(clerkMatches.length, 2, "Expected /clerk link in both header and footer");
+  assert.match(farmerSrc, /topbar-controls[\s\S]*to="\/clerk"[\s\S]*t\("staffShort"\)/);
+  assert.match(farmerSrc, /farmer-footer[\s\S]*to="\/clerk"[\s\S]*t\("staffLogin"\)/);
+
+  // Never display clerk PIN on farmer page
+  assert.equal(/\b(DEMO_PIN|1234)\b/.test(farmerSrc), false);
+
+  // No clerk write functions imported by farmer modules
+  const farmerFiles = [
+    "src/pages/Farmer.jsx",
+    "src/components/ConfirmCard.jsx",
+    "src/components/StatusCard.jsx",
+    "src/components/Keypad.jsx",
+    "src/components/MicButton.jsx",
+    "src/components/LanguagePill.jsx",
+    "src/lib/store.js",
+    "src/lib/farmerLookup.js"
+  ];
+  const clerkWrites = /\b(saveLot|deleteLot|resetData|resolveTicket|reopenTicket|undoLastLotChange|clerkStore|clerkVoice)\b/;
+  for (const relPath of farmerFiles) {
+    const src = fs.readFileSync(path.resolve(relPath), "utf8");
+    const codeOnly = src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+    assert.equal(
+      clerkWrites.test(codeOnly),
+      false,
+      `${relPath} must remain read-only and never import clerk write helpers`
+    );
+  }
+});
