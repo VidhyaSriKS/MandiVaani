@@ -4,7 +4,14 @@ import LotForm from "../components/LotForm.jsx";
 import TicketTable from "../components/TicketTable.jsx";
 import { INTENTS } from "../config/examples.js";
 import { isDebugUiEnabled } from "../config/featureFlags.js";
+import { useSpeech } from "../hooks/useSpeech.js";
 import { bootstrapSampleLots } from "../lib/bootstrap.js";
+import {
+  buildClerkDraft,
+  evaluateClerkVoiceTarget,
+  parseClerkLotUtterance,
+  validateLotDraft
+} from "../lib/clerkVoice.js";
 import {
   STORE_EVENT,
   attachQueryToIntent,
@@ -12,10 +19,12 @@ import {
   listLots as getLots,
   getQueryLogs,
   getTickets,
+  hasUndoSnapshot,
   reopenTicket,
   resetData as resetSampleData,
   resolveTicket,
-  saveLot
+  saveLot,
+  undoLastLotChange
 } from "../lib/clerkStore.js";
 
 const DEMO_PIN = "1234";
@@ -44,15 +53,24 @@ export default function Clerk() {
   const [queryLogs, setQueryLogs] = useState([]);
   const [logIntents, setLogIntents] = useState({});
   const [editingLot, setEditingLot] = useState(null);
+  const [voiceDraft, setVoiceDraft] = useState(null);
+  const [voicePendingPrompt, setVoicePendingPrompt] = useState(null);
+  const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
+  const [voiceConfirmArmed, setVoiceConfirmArmed] = useState(false);
+  const [voiceProcessing, setVoiceProcessing] = useState(false);
+  const [voiceFeedback, setVoiceFeedback] = useState({ type: "", text: "" });
+  const [canUndo, setCanUndo] = useState(() => hasUndoSnapshot());
   const [lotFormError, setLotFormError] = useState("");
   const [lotSearch, setLotSearch] = useState("");
   const [statusMessage, setStatusMessage] = useState("");
   const formSectionRef = useRef(null);
+  const speech = useSpeech("en-IN");
 
   const refreshData = () => {
     setLots(getLots());
     setTickets(getTickets());
     setQueryLogs(getQueryLogs());
+    setCanUndo(hasUndoSnapshot());
   };
 
   useEffect(() => {
@@ -124,24 +142,164 @@ export default function Clerk() {
 
   const handleEditLot = (lot) => {
     setLotFormError("");
+    setVoiceDraft(null);
+    setVoicePendingPrompt(null);
+    setVoiceConfirmArmed(false);
     setEditingLot({ ...lot });
     formSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
   const handleSaveLot = (formValues) => {
-    const trimmed = String(formValues.lotNumber || "").trim();
-    if (!editingLot && getLot(trimmed)) {
-      setLotFormError(
-        `Lot ${trimmed} already exists. Click Edit on its row to update it.`
-      );
+    if (voiceDraft && voiceDraft.requiresSecondConfirm && !voiceConfirmArmed) {
+      setVoiceConfirmArmed(true);
+      setLotFormError("Please click Save Lot again to confirm the highlighted change.");
+      return false;
+    }
+
+    const check = validateLotDraft(formValues, {
+      isNew: !editingLot,
+      existingLots: lots
+    });
+    if (!check.valid) {
+      setLotFormError(check.error);
       return false;
     }
     setLotFormError("");
-    const saved = saveLot(formValues);
+    const saved = saveLot(check.normalizedLot);
     setEditingLot(null);
+    setVoiceDraft(null);
+    setVoicePendingPrompt(null);
+    setVoiceConfirmArmed(false);
     setStatusMessage(`Saved Lot ${saved.lotNumber}.`);
     refreshData();
     return true;
+  };
+
+  const applyVoiceDraftToTarget = (parsed, targetLot, spokenText) => {
+    const result = buildClerkDraft(parsed, targetLot);
+    setLotFormError("");
+    setVoicePendingPrompt(null);
+    setVoiceConfirmArmed(false);
+    setEditingLot(targetLot ? { ...targetLot } : null);
+    setVoiceDraft({
+      ...result,
+      spokenText
+    });
+    speech.speak(result.readbackText, result.readbackText);
+  };
+
+  const handleUndoLastChange = () => {
+    const undone = undoLastLotChange();
+    if (!undone) return;
+    setEditingLot(null);
+    setVoiceDraft(null);
+    setLotFormError("");
+    setStatusMessage(`Saved — Undid last change for Lot ${undone.lotNumber}.`);
+    refreshData();
+  };
+
+  const formatVoiceError = (code) => {
+    const debugSuffix = isDebugUiEnabled() && code ? ` (${code})` : "";
+    if (code === "not-allowed") {
+      return `Microphone permission is blocked. Allow microphone access in your browser.${debugSuffix}`;
+    }
+    if (code === "network") {
+      return `Speech recognition needs an internet connection. Check your connection or type below.${debugSuffix}`;
+    }
+    if (code === "unsupported") {
+      return `Voice input is not supported in this browser. Please type the lot details below.${debugSuffix}`;
+    }
+    return `No speech detected — please try again or type below.${debugSuffix}`;
+  };
+
+  const startClerkListening = () => {
+    setConfirmDiscardOpen(false);
+    setVoiceFeedback({ type: "info", text: "Listening... speak all lot details, then pause or tap again to finish." });
+    speech.startListening({
+      continuous: true,
+      timeoutMs: 12000,
+      pauseAfterSpeechMs: 2500,
+      onTranscript: (text) => {
+        setVoiceProcessing(true);
+        try {
+          const parsed = parseClerkLotUtterance(text);
+          const targetEval = evaluateClerkVoiceTarget(parsed, editingLot, getLot);
+
+          setVoiceFeedback({
+            type: "info",
+            text: `Heard: "${text}"`
+          });
+
+          if (targetEval.status === "ASK_LOT_NUMBER") {
+            setVoiceFeedback({ type: "error", text: targetEval.message });
+            speech.speak(targetEval.message, targetEval.message);
+            return;
+          }
+
+          if (
+            targetEval.status === "CONFIRM_APPLY_TO_OPEN" ||
+            targetEval.status === "CONFIRM_OPEN_DIFFERENT" ||
+            targetEval.status === "CONFIRM_UPDATE_EXISTING"
+          ) {
+            setVoicePendingPrompt({
+              ...targetEval,
+              parsed,
+              spokenText: text
+            });
+            speech.speak(targetEval.message, targetEval.message, () => {
+              if (targetEval.status === "CONFIRM_UPDATE_EXISTING") {
+                speech.startListening({
+                  onTranscript: (ans) => {
+                    const lower = ans.toLowerCase();
+                    if (/\b(update|yes|confirm)\b/.test(lower)) {
+                      applyVoiceDraftToTarget(parsed, targetEval.existingLot, text);
+                    } else if (/\b(different|another|other)\b/.test(lower)) {
+                      setVoicePendingPrompt(null);
+                      setVoiceDraft({
+                        ...buildClerkDraft({ ...parsed, lotNumber: "" }, null),
+                        spokenText: text
+                      });
+                      setVoiceFeedback({
+                        type: "info",
+                        text: "Lot number cleared. Please speak or type another lot number."
+                      });
+                    } else if (/\b(cancel|no)\b/.test(lower)) {
+                      setVoicePendingPrompt(null);
+                    }
+                  },
+                  onFailure: () => {}
+                });
+              }
+            });
+            return;
+          }
+
+          applyVoiceDraftToTarget(parsed, targetEval.existingLot || null, text);
+        } finally {
+          setVoiceProcessing(false);
+        }
+      },
+      onFailure: (code) => {
+        setVoiceProcessing(false);
+        setVoiceFeedback({ type: "error", text: formatVoiceError(code) });
+      }
+    });
+  };
+
+  const handleSpeakLotDetails = () => {
+    if (!speech.recognitionSupported) {
+      setVoiceFeedback({ type: "error", text: formatVoiceError("unsupported") });
+      return;
+    }
+    if (speech.isListening) {
+      speech.stopListening();
+      return;
+    }
+    if (voiceDraft) {
+      setConfirmDiscardOpen(true);
+      return;
+    }
+    startClerkListening();
   };
 
   const handleResolveTicket = (ticketId, reply) => {
@@ -311,16 +469,237 @@ export default function Clerk() {
             {activeTab === "lots" && (
               <>
                 <section className="card" ref={formSectionRef}>
-                  <div className="card-label">
-                    {editingLot ? `Edit Lot ${editingLot.lotNumber}` : "Add lot"}
+                  <div className="lots-header">
+                    <div className="mode-heading-wrap">
+                      <div className="card-label" style={{ marginBottom: 0 }}>
+                        {editingLot ? `EDITING LOT ${editingLot.lotNumber}` : "ADD LOT"}
+                      </div>
+                      <span className={`mode-badge ${editingLot ? "mode-badge-edit" : "mode-badge-add"}`}>
+                        {editingLot ? "Existing lot" : "New lot"}
+                      </span>
+                    </div>
+                    <div className="clerk-voice-bar">
+                      {speech.recognitionSupported && (
+                        <button
+                          type="button"
+                          disabled={voiceProcessing}
+                          className={`btn clerk-mic-btn ${speech.isListening ? "clerk-mic-listening btn-danger" : "btn-secondary"}`}
+                          onClick={handleSpeakLotDetails}
+                        >
+                          <svg
+                            className="btn-svg"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            aria-hidden="true"
+                          >
+                            <rect x="9" y="2" width="6" height="12" rx="3" />
+                            <path d="M5 10a7 7 0 0 0 14 0" />
+                            <line x1="12" y1="17" x2="12" y2="22" />
+                            <line x1="8" y1="22" x2="16" y2="22" />
+                          </svg>
+                          <span>
+                            {voiceProcessing
+                              ? "Processing..."
+                              : speech.isListening
+                                ? "Listening..."
+                                : "Speak lot details"}
+                          </span>
+                        </button>
+                      )}
+                      {canUndo && (
+                        <button
+                          type="button"
+                          className="btn btn-secondary"
+                          onClick={handleUndoLastChange}
+                        >
+                          Undo last change
+                        </button>
+                      )}
+                    </div>
                   </div>
+
+                  <div className="voice-feedback" aria-live="polite">
+                    {voiceFeedback.text && (
+                      <p className={voiceFeedback.type === "error" ? "voice-feedback-error" : "voice-feedback-info"}>
+                        {voiceFeedback.text}
+                      </p>
+                    )}
+                    <p className="voice-example-line">
+                      Say: Lot 42, turmeric, 18 bags, weighed, payment pending
+                    </p>
+                  </div>
+
+                  {confirmDiscardOpen && (
+                    <div className="voice-draft-banner" role="status">
+                      <p className="voice-draft-readback">Discard the current draft?</p>
+                      <div className="action-row">
+                        <button
+                          type="button"
+                          className="btn btn-danger"
+                          onClick={() => {
+                            setVoiceDraft(null);
+                            setVoiceConfirmArmed(false);
+                            startClerkListening();
+                          }}
+                        >
+                          Discard &amp; Speak
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-secondary"
+                          onClick={() => setConfirmDiscardOpen(false)}
+                        >
+                          Keep Draft
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {voicePendingPrompt && (
+                    <div className="voice-draft-banner" role="status">
+                      <div className="voice-draft-title">
+                        {voicePendingPrompt.status === "CONFIRM_UPDATE_EXISTING"
+                          ? "Lot already exists"
+                          : "Confirm lot"}
+                      </div>
+                      <p className="voice-draft-readback">{voicePendingPrompt.message}</p>
+                      <div className="action-row">
+                        {voicePendingPrompt.status === "CONFIRM_UPDATE_EXISTING" ? (
+                          <>
+                            <button
+                              type="button"
+                              className="btn btn-primary"
+                              onClick={() =>
+                                applyVoiceDraftToTarget(
+                                  voicePendingPrompt.parsed,
+                                  voicePendingPrompt.existingLot,
+                                  voicePendingPrompt.spokenText
+                                )
+                              }
+                            >
+                              Update Lot {voicePendingPrompt.existingLot.lotNumber}
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-secondary"
+                              onClick={() => {
+                                const cleared = buildClerkDraft(
+                                  { ...voicePendingPrompt.parsed, lotNumber: "" },
+                                  null
+                                );
+                                setVoicePendingPrompt(null);
+                                setEditingLot(null);
+                                setVoiceDraft({
+                                  ...cleared,
+                                  spokenText: voicePendingPrompt.spokenText
+                                });
+                                setVoiceFeedback({
+                                  type: "info",
+                                  text: "Lot number cleared. Please speak or type another lot number."
+                                });
+                              }}
+                            >
+                              I meant a different number
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            className="btn btn-primary"
+                            onClick={() => {
+                              if (voicePendingPrompt.status === "CONFIRM_APPLY_TO_OPEN") {
+                                applyVoiceDraftToTarget(
+                                  voicePendingPrompt.parsed,
+                                  voicePendingPrompt.openLot,
+                                  voicePendingPrompt.spokenText
+                                );
+                              } else {
+                                const nextTarget = getLot(voicePendingPrompt.targetLotNumber);
+                                applyVoiceDraftToTarget(
+                                  voicePendingPrompt.parsed,
+                                  nextTarget,
+                                  voicePendingPrompt.spokenText
+                                );
+                              }
+                            }}
+                          >
+                            {voicePendingPrompt.status === "CONFIRM_APPLY_TO_OPEN"
+                              ? "Apply"
+                              : "Open"}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="btn btn-secondary"
+                          onClick={() => {
+                            setVoicePendingPrompt(null);
+                          }}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {voiceDraft && !editingLot && voiceDraft.draft.lotNumber && (
+                    <div className="voice-new-lot-banner" role="status">
+                      Adding new Lot {voiceDraft.draft.lotNumber}.
+                    </div>
+                  )}
+
+                  {voiceDraft && (
+                    <div className="voice-draft-banner" role="status">
+                      <div className="voice-draft-title">Draft from voice - please review</div>
+                      {voiceDraft.spokenSummary && (
+                        <p className="voice-draft-readback">{voiceDraft.spokenSummary}</p>
+                      )}
+                      {voiceDraft.unchangedSummary && (
+                        <p className="voice-example-line">{voiceDraft.unchangedSummary}</p>
+                      )}
+                      {voiceDraft.warnings && voiceDraft.warnings.length > 0 && (
+                        <div className="voice-warning-list">
+                          {voiceDraft.warnings.map((w) => (
+                            <p key={w} className="voice-feedback-error">
+                              {w}
+                            </p>
+                          ))}
+                        </div>
+                      )}
+                      {voiceDraft.existingLot && voiceDraft.updatedFields.length > 0 && (
+                        <div className="draft-diff-grid">
+                          {voiceDraft.updatedFields.map((field) => (
+                            <span key={field} className="draft-diff-item">
+                              <strong>{field}:</strong>{" "}
+                              {String(voiceDraft.existingLot[field] || "-")} &rarr;{" "}
+                              <strong>{String(voiceDraft.draft[field] || "-")}</strong>
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   <LotForm
                     editingLot={editingLot}
+                    draftValues={voiceDraft ? voiceDraft.draft : null}
+                    highlightedFields={voiceDraft ? voiceDraft.updatedFields : []}
                     formError={lotFormError}
                     onSave={handleSaveLot}
                     onClear={() => {
+                      const hadVoiceDraft = Boolean(voiceDraft);
                       setLotFormError("");
-                      setEditingLot(null);
+                      setVoiceDraft(null);
+                      setVoicePendingPrompt(null);
+                      setVoiceConfirmArmed(false);
+                      setEditingLot(
+                        hadVoiceDraft && editingLot && editingLot.lotNumber
+                          ? getLot(editingLot.lotNumber)
+                          : null
+                      );
                     }}
                   />
                 </section>

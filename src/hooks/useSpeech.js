@@ -144,7 +144,7 @@ export function useSpeech(lang) {
   }, []);
 
   const startListening = useCallback(
-    ({ onTranscript, onFailure }) => {
+    ({ onTranscript, onFailure, continuous = false, timeoutMs = 5000, pauseAfterSpeechMs = 2500 }) => {
       if (!SpeechRecognitionAPI) {
         setErrorCode("unsupported");
         onFailure("unsupported");
@@ -157,16 +157,48 @@ export function useSpeech(lang) {
       const recognition = new SpeechRecognitionAPI();
       recognitionRef.current = recognition;
       recognition.lang = lang;
-      recognition.interimResults = false;
+      recognition.continuous = continuous;
+      recognition.interimResults = continuous;
       recognition.maxAlternatives = 1;
 
       let settled = false;
+      let combinedTranscript = "";
+      let lastConfidence = 1;
       setErrorCode("");
       setIsListening(true);
 
-      // 5-second silence timeout
+      const finishContinuous = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timeoutRef.current);
+        try {
+          recognition.stop();
+        } catch {
+          // Ignore stop errors
+        }
+        setIsListening(false);
+        const finalStr = combinedTranscript.trim();
+        if (!finalStr) {
+          setErrorCode("no-speech");
+          onFailure("no-speech");
+          return;
+        }
+        if (lastConfidence > 0 && lastConfidence < 0.45) {
+          setErrorCode("low-confidence");
+          onFailure("low-confidence");
+          return;
+        }
+        setErrorCode("");
+        onTranscript(finalStr);
+      };
+
+      // Initial silence timeout
       timeoutRef.current = setTimeout(() => {
         if (settled) return;
+        if (continuous && combinedTranscript.trim()) {
+          finishContinuous();
+          return;
+        }
         settled = true;
         try {
           recognition.abort();
@@ -176,10 +208,29 @@ export function useSpeech(lang) {
         setIsListening(false);
         setErrorCode("no-speech");
         onFailure("no-speech");
-      }, 5000);
+      }, timeoutMs);
 
       recognition.onresult = (event) => {
         if (settled) return;
+
+        if (continuous) {
+          let built = "";
+          for (let i = 0; i < event.results.length; i++) {
+            const res = event.results[i];
+            if (res && res[0]) {
+              built += res[0].transcript + " ";
+              if (res.isFinal && typeof res[0].confidence === "number") {
+                lastConfidence = res[0].confidence;
+              }
+            }
+          }
+          combinedTranscript = built.trim();
+          // Reset post-speech pause timer on every spoken word
+          clearTimeout(timeoutRef.current);
+          timeoutRef.current = setTimeout(finishContinuous, pauseAfterSpeechMs);
+          return;
+        }
+
         settled = true;
         clearTimeout(timeoutRef.current);
         setIsListening(false);
@@ -219,6 +270,9 @@ export function useSpeech(lang) {
       recognition.onend = () => {
         clearTimeout(timeoutRef.current);
         setIsListening(false);
+        if (continuous && !settled && combinedTranscript.trim()) {
+          finishContinuous();
+        }
       };
 
       try {

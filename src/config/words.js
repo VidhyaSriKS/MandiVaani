@@ -171,5 +171,9 @@ export const WORDS_CONFIG = {
     "cancel", "start again", "start over", "never mind", "nevermind", "forget it",
     "ரத்து செய்", "மீண்டும் தொடங்கு", "வேண்டாம்",
     "रद्द करें", "फिर से शुरू करें", "छोड़ो", "रहने दो"
-  ]
+  ],
+
+  // Misrecognitions of "lot" and "bags" in clerk-side English speech
+  clerkLotAliases: ["lord", "lottery", "lotte", "lock", "slot", "lat"],
+  clerkBagAliases: ["backs", "bag", "bags", "box", "pags"]
 };

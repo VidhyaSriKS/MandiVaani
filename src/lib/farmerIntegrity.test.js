@@ -92,7 +92,7 @@ test("(c) static check: no farmer-page module imports saveLot, deleteLot, resetD
     "src/lib/farmerLookup.js"
   ];
 
-  const forbidden = /\b(saveLot|deleteLot|resetData|clerkStore)\b/;
+  const forbidden = /\b(saveLot|deleteLot|resetData|clerkStore|clerkVoice)\b/;
 
   for (const relPath of farmerFiles) {
     const src = fs.readFileSync(path.resolve(relPath), "utf8");

@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test src/lib/parseUtterance.test.js src/lib/fuzzy.test.js src/lib/statusText.test.js src/lib/store.test.js src/lib/farmerIntegrity.test.js src/i18n/strings.test.js tests/queries.test.js tests/searchBug.test.js tests/noLotBug.test.js tests/disputeFlow.test.js tests/speechFailure.test.js"
+    "test": "node --test src/lib/parseUtterance.test.js src/lib/fuzzy.test.js src/lib/statusText.test.js src/lib/store.test.js src/lib/farmerIntegrity.test.js src/i18n/strings.test.js tests/queries.test.js tests/searchBug.test.js tests/noLotBug.test.js tests/disputeFlow.test.js tests/speechFailure.test.js tests/clerkVoice.test.js"
   },
   "dependencies": {
     "@huggingface/transformers": "^4.3.2",

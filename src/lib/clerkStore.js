@@ -22,6 +22,8 @@ import { LEARNED_EXAMPLES_KEY, reloadIntentMatcher } from "./intentMatcher.js";
 
 export { STORE_EVENT, getLot, getTickets, listLots };
 
+const LAST_LOT_SNAPSHOT_KEY = "mandivaani_last_lot_snapshot";
+
 export function saveLot(lotRecord) {
   const lots = listLots();
   const target = String(lotRecord.lotNumber).trim();
@@ -37,6 +39,16 @@ export function saveLot(lotRecord) {
   };
 
   const idx = lots.findIndex((l) => String(l.lotNumber).trim() === target);
+  const previousLot = idx >= 0 ? { ...lots[idx] } : null;
+  try {
+    localStorage.setItem(
+      LAST_LOT_SNAPSHOT_KEY,
+      JSON.stringify({ lotNumber: target, previousLot })
+    );
+  } catch {
+    // ignore
+  }
+
   if (idx >= 0) {
     lots[idx] = record;
   } else {
@@ -46,6 +58,45 @@ export function saveLot(lotRecord) {
   localStorage.setItem(LOTS_STORAGE_KEY, JSON.stringify(lots));
   notifyStoreChanged();
   return record;
+}
+
+export function hasUndoSnapshot() {
+  try {
+    return Boolean(localStorage.getItem(LAST_LOT_SNAPSHOT_KEY));
+  } catch {
+    return false;
+  }
+}
+
+export function undoLastLotChange() {
+  let raw = null;
+  try {
+    raw = localStorage.getItem(LAST_LOT_SNAPSHOT_KEY);
+  } catch {
+    return null;
+  }
+  if (!raw) return null;
+
+  const snap = JSON.parse(raw);
+  const lots = listLots();
+  let nextLots;
+
+  if (snap.previousLot) {
+    const idx = lots.findIndex((l) => String(l.lotNumber).trim() === String(snap.lotNumber).trim());
+    if (idx >= 0) {
+      nextLots = [...lots];
+      nextLots[idx] = snap.previousLot;
+    } else {
+      nextLots = [snap.previousLot, ...lots];
+    }
+  } else {
+    nextLots = lots.filter((l) => String(l.lotNumber).trim() !== String(snap.lotNumber).trim());
+  }
+
+  localStorage.setItem(LOTS_STORAGE_KEY, JSON.stringify(nextLots));
+  localStorage.removeItem(LAST_LOT_SNAPSHOT_KEY);
+  notifyStoreChanged();
+  return snap;
 }
 
 export function deleteLot(lotNumber) {

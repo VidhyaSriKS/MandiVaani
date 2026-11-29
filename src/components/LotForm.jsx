@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 
 const EMPTY_FORM = {
   lotNumber: "",
-  commodity: "turmeric",
+  commodity: "",
   bags: "",
   weighmentStatus: "Pending",
   paymentStatus: "Pending",
@@ -10,113 +10,238 @@ const EMPTY_FORM = {
   clerkNote: ""
 };
 
-export default function LotForm({ editingLot, formError, onSave, onClear }) {
+function toLocalIsoDate(offsetDays = 0) {
+  const d = new Date();
+  d.setDate(d.getDate() + offsetDays);
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const dd = String(d.getDate()).padStart(2, "0");
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+export default function LotForm({
+  editingLot,
+  draftValues = null,
+  highlightedFields = [],
+  formError,
+  onSave,
+  onClear
+}) {
   const [form, setForm] = useState(EMPTY_FORM);
+  const [touched, setTouched] = useState({});
   const firstEditableRef = useRef(null);
 
   useEffect(() => {
-    if (editingLot) {
+    setTouched({});
+    if (draftValues) {
+      setForm({
+        lotNumber: draftValues.lotNumber || "",
+        commodity: draftValues.commodity || "",
+        bags:
+          draftValues.bags !== undefined && draftValues.bags !== null
+            ? String(draftValues.bags)
+            : "",
+        weighmentStatus: draftValues.weighmentStatus || "Pending",
+        paymentStatus: draftValues.paymentStatus || "Pending",
+        expectedPaymentDate: draftValues.expectedPaymentDate || "",
+        clerkNote: draftValues.clerkNote || ""
+      });
+    } else if (editingLot) {
       setForm({
         lotNumber: editingLot.lotNumber || "",
-        commodity: editingLot.commodity || "turmeric",
+        commodity: editingLot.commodity || "",
         bags: String(editingLot.bags || ""),
         weighmentStatus: editingLot.weighmentStatus ?? "",
         paymentStatus: editingLot.paymentStatus ?? "",
         expectedPaymentDate: editingLot.expectedPaymentDate || "",
         clerkNote: editingLot.clerkNote || ""
       });
-      // Focus the first editable field without fighting smooth scroll
       setTimeout(() => {
         firstEditableRef.current?.focus({ preventScroll: true });
       }, 50);
     } else {
       setForm(EMPTY_FORM);
     }
-  }, [editingLot]);
+  }, [editingLot, draftValues]);
 
   const handleChange = (field) => (e) => {
+    setTouched((prev) => ({ ...prev, [field]: true }));
     setForm((prev) => ({ ...prev, [field]: e.target.value }));
   };
 
+  const setField = (field, value) => {
+    setTouched((prev) => ({ ...prev, [field]: true }));
+    setForm((prev) => ({ ...prev, [field]: value }));
+  };
+
+  // Inline validation messages
+  const lotTrim = String(form.lotNumber || "").trim();
+  const lotInlineError =
+    touched.lotNumber && !/^[1-9]\d*$/.test(lotTrim)
+      ? "Enter a positive whole lot number."
+      : "";
+
+  const bagsNum = Number(form.bags);
+  const bagsInlineError =
+    touched.bags &&
+    (form.bags === "" || !Number.isInteger(bagsNum) || bagsNum <= 0)
+      ? "Enter a positive whole number of bags."
+      : "";
+
   const handleSubmit = (e) => {
     e.preventDefault();
-    if (!form.lotNumber.trim() || !form.bags) return;
+    setTouched({ lotNumber: true, commodity: true, bags: true });
     const ok = onSave(form);
     if (ok !== false) {
       setForm(EMPTY_FORM);
+      setTouched({});
     }
   };
 
+  const hl = (field) => (highlightedFields.includes(field) ? "field-voice-filled" : "");
+
+  // Live 1-sentence preview of current form values
+  const previewParts = [
+    lotTrim ? `Lot ${lotTrim}` : "No lot number",
+    form.commodity || "commodity not selected",
+    form.bags ? `${form.bags} bags` : "bags not entered",
+    `weighment ${form.weighmentStatus || "not set"}`,
+    `payment ${form.paymentStatus || "not set"}`
+  ];
+  if (form.expectedPaymentDate) {
+    previewParts.push(`expected ${form.expectedPaymentDate}`);
+  }
+  const previewSentence = `${previewParts.join(" · ")}.`;
+
   return (
     <form className="lot-form" onSubmit={handleSubmit}>
-      <div className="form-grid">
-        <label className="form-field">
-          <span>Lot Number *</span>
-          <input
-            type="text"
-            required
-            readOnly={Boolean(editingLot)}
-            className={editingLot ? "input-readonly" : ""}
-            value={form.lotNumber}
-            onChange={handleChange("lotNumber")}
-            placeholder="e.g. 17"
-          />
-        </label>
+      {/* Section 1: Lot details */}
+      <fieldset className="form-section">
+        <legend className="form-section-title">Lot details</legend>
+        <div className="form-grid">
+          <label className={`form-field ${hl("lotNumber")}`}>
+            <span>Lot Number *</span>
+            <input
+              type="number"
+              min="1"
+              step="1"
+              inputMode="numeric"
+              readOnly={Boolean(editingLot)}
+              className={editingLot ? "input-readonly" : ""}
+              value={form.lotNumber}
+              onChange={handleChange("lotNumber")}
+              placeholder="e.g. 17"
+            />
+            {lotInlineError && <span className="field-inline-error">{lotInlineError}</span>}
+          </label>
 
-        <label className="form-field">
-          <span>Commodity *</span>
-          <select
-            ref={firstEditableRef}
-            value={form.commodity}
-            onChange={handleChange("commodity")}
-          >
-            <option value="turmeric">turmeric</option>
-            <option value="groundnut">groundnut</option>
-            <option value="maize">maize</option>
-          </select>
-        </label>
+          <label className={`form-field ${hl("commodity")}`}>
+            <span>Commodity *</span>
+            <select
+              ref={firstEditableRef}
+              value={form.commodity}
+              onChange={handleChange("commodity")}
+            >
+              <option value="">Select commodity</option>
+              <option value="turmeric">turmeric</option>
+              <option value="groundnut">groundnut</option>
+              <option value="maize">maize</option>
+            </select>
+          </label>
 
-        <label className="form-field">
-          <span>Bags *</span>
-          <input
-            type="number"
-            min="1"
-            required
-            value={form.bags}
-            onChange={handleChange("bags")}
-            placeholder="e.g. 25"
-          />
-        </label>
+          <label className={`form-field ${hl("bags")}`}>
+            <span>Bags *</span>
+            <input
+              type="number"
+              min="1"
+              step="1"
+              inputMode="numeric"
+              value={form.bags}
+              onChange={handleChange("bags")}
+              placeholder="e.g. 25"
+            />
+            {bagsInlineError && <span className="field-inline-error">{bagsInlineError}</span>}
+          </label>
+        </div>
+      </fieldset>
 
-        <label className="form-field">
-          <span>Weighment Status</span>
-          <select value={form.weighmentStatus} onChange={handleChange("weighmentStatus")}>
-            <option value="Pending">Pending</option>
-            <option value="Done">Done</option>
-            <option value="">(Empty / Not updated)</option>
-          </select>
-        </label>
+      {/* Section 2: Status */}
+      <fieldset className="form-section">
+        <legend className="form-section-title">Status</legend>
+        <div className="form-grid">
+          <div className={`form-field ${hl("weighmentStatus")}`}>
+            <span>Weighment Status</span>
+            <div className="seg-toggle" role="group" aria-label="Weighment Status">
+              {["Pending", "Done"].map((opt) => (
+                <button
+                  key={opt}
+                  type="button"
+                  aria-pressed={form.weighmentStatus === opt}
+                  className={`seg-btn ${form.weighmentStatus === opt ? "active" : ""}`}
+                  onClick={() => setField("weighmentStatus", opt)}
+                >
+                  {opt}
+                </button>
+              ))}
+            </div>
+          </div>
 
-        <label className="form-field">
-          <span>Payment Status</span>
-          <select value={form.paymentStatus} onChange={handleChange("paymentStatus")}>
-            <option value="Pending">Pending</option>
-            <option value="Paid">Paid</option>
-            <option value="">(Empty / Not updated)</option>
-          </select>
-        </label>
+          <div className={`form-field ${hl("paymentStatus")}`}>
+            <span>Payment Status</span>
+            <div className="seg-toggle" role="group" aria-label="Payment Status">
+              {["Pending", "Paid"].map((opt) => (
+                <button
+                  key={opt}
+                  type="button"
+                  aria-pressed={form.paymentStatus === opt}
+                  className={`seg-btn ${form.paymentStatus === opt ? "active" : ""}`}
+                  onClick={() => setField("paymentStatus", opt)}
+                >
+                  {opt}
+                </button>
+              ))}
+            </div>
+          </div>
 
-        <label className="form-field">
-          <span>Expected Payment Date</span>
-          <input
-            type="text"
-            value={form.expectedPaymentDate}
-            onChange={handleChange("expectedPaymentDate")}
-            placeholder="e.g. 2026-11-28"
-          />
-        </label>
+          <div className={`form-field ${hl("expectedPaymentDate")}`}>
+            <span>Expected Payment Date</span>
+            <input
+              type="date"
+              aria-label="Expected Payment Date"
+              value={form.expectedPaymentDate}
+              onChange={handleChange("expectedPaymentDate")}
+            />
+            <div className="date-quick-row">
+              <button
+                type="button"
+                className="btn-quick"
+                onClick={() => setField("expectedPaymentDate", toLocalIsoDate(0))}
+              >
+                Today
+              </button>
+              <button
+                type="button"
+                className="btn-quick"
+                onClick={() => setField("expectedPaymentDate", toLocalIsoDate(1))}
+              >
+                Tomorrow
+              </button>
+              <button
+                type="button"
+                className="btn-quick"
+                onClick={() => setField("expectedPaymentDate", "")}
+              >
+                Clear
+              </button>
+            </div>
+          </div>
+        </div>
+      </fieldset>
 
-        <label className="form-field form-field-wide">
+      {/* Section 3: Note */}
+      <fieldset className="form-section">
+        <legend className="form-section-title">Note</legend>
+        <label className={`form-field form-field-wide ${hl("clerkNote")}`}>
           <span>Clerk Note</span>
           <input
             type="text"
@@ -125,7 +250,12 @@ export default function LotForm({ editingLot, formError, onSave, onClear }) {
             placeholder="Optional note"
           />
         </label>
-      </div>
+      </fieldset>
+
+      {/* Live preview line */}
+      <p className="form-live-preview" aria-live="polite">
+        <strong>Preview:</strong> {previewSentence}
+      </p>
 
       <div className="action-row">
         <button type="submit" className="btn btn-primary btn-tall">
@@ -133,13 +263,14 @@ export default function LotForm({ editingLot, formError, onSave, onClear }) {
         </button>
         <button
           type="button"
-          className="btn btn-tall"
+          className="btn btn-secondary btn-tall"
           onClick={() => {
             setForm(EMPTY_FORM);
+            setTouched({});
             onClear();
           }}
         >
-          {editingLot ? "Cancel" : "Clear"}
+          {editingLot || draftValues ? "Cancel" : "Clear"}
         </button>
       </div>
       {formError && <p className="error-text">{formError}</p>}

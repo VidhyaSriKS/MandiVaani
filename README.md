@@ -17,7 +17,7 @@ At a mandi, farmers walk to a clerk's window again and again to ask whether thei
 - Read-only: the farmer side can never change lot data. It can only create a ticket after confirmation.
 
 **Clerk dashboard (`/clerk`)**
-- Add and edit lots (commodity, bags, weighment status, payment status, expected date, note).
+- Add and edit lots (commodity, bags, weighment status, payment status, expected date, note), or use **Speak lot details** (`en-IN` voice draft with read-back confirmation and **Undo last change**; requires Chrome/Edge speech support and falls back to manual form entry).
 - See farmer tickets, filter by All / Open / Resolved, reply, mark Resolved or Reopen.
 - Demo PIN: `1234` (5 wrong attempts trigger a 30-second lockout; see Known limits).
 
