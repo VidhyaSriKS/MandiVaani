@@ -6,6 +6,13 @@ At a mandi, farmers walk to a clerk's window again and again to ask whether thei
 
 > This is a hackathon prototype. The mandi records are simulated demo data.
 
+## Live demo
+
+- **Demo URL:** <https://mandivaani.netlify.app> *(replace with your deployed Netlify or Vercel URL)*
+- **Browser-local data:** Each visitor's lot edits and tickets stay in their own browser (`localStorage`), seeded from `public/lots.json` and `public/tickets.json` on first load.
+- **Clerk PIN:** `1234` (open `/clerk` or click **Staff login**).
+- **Browser & mic requirements:** Use **Chrome** or **Edge** (desktop or Android) over HTTPS (or `localhost`) and allow microphone access for voice input; other browsers can still use typing, the keypad, and Yes/No buttons.
+
 ## What it does
 
 **Farmer view (`/`)**
@@ -82,14 +89,15 @@ src/lib/          normalisation, fuzzy matching, TF-IDF intent matcher, search, 
 src/config/       word lists, examples, feature flags
 src/i18n/         Tamil, Hindi, English strings and key-parity tests
 src/workers/      optional on-device embedding Web Worker
-public/lots.json  sample lots
+public/lots.json     sample lots
+public/tickets.json  sample tickets
 tests/            64-query evaluation and behaviour tests
 docs/PRD.md       product requirements
 ```
 
 ## Tests
 
-`npm test` runs the full suite (`54/54` passing): parsing, fuzzy matching, relative dates, search, guided dispute flow, speech failure handling, translations (including zero-Latin checks for `ta` and `hi`), and a static + snapshot check that the farmer side never changes lot data.
+`npm test` runs the full suite (`64/64` passing): parsing, fuzzy matching, relative dates, search, guided dispute flow, clerk voice lot entry, speech failure handling, translations (including zero-Latin checks for `ta` and `hi`), and static + snapshot checks that the farmer side never changes lot data.
 
 Measured intent accuracy on 64 labelled queries (`22 en`, `21 ta`, `21 hi` in [tests/queries.test.js](tests/queries.test.js)):
 - **Rules / TF-IDF (default):** `64/64` (`100.0%` across English, Tamil, and Hindi).
